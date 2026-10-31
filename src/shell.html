@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#1b1626" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="description" content="Qubit Quest: a pixel-art adventure where you learn real quantum computing. Walk the town with Newton the cat, build circuits, and catch an eavesdropper. No maths required." />
+    <meta property="og:title" content="Qubit Quest — The Newton Chronicles" />
+    <meta property="og:description" content="Learn superposition, entanglement, interference and quantum keys by playing a retro RPG." />
+    <title>Qubit Quest</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%231b1626'/%3E%3Crect x='5' y='2' width='6' height='12' fill='%237ef3ff'/%3E%3Crect x='2' y='5' width='12' height='6' fill='%237ef3ff'/%3E%3Crect x='6' y='5' width='2' height='2' fill='%23fff'/%3E%3C/svg%3E" />
+    <style>
+      /* STYLES */
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <main id="stage">
+        <canvas id="world" tabindex="0" aria-label="Game world. Arrow keys or WASD to walk, E to interact, Escape for the menu. Click or tap to walk."></canvas>
+
+        <!-- Heads-up display -->
+        <div id="hud" class="hud">
+          <button id="quest" class="quest frame" type="button" aria-label="Current quest">
+            <span class="quest-arrow-wrap"><span id="quest-arrow" class="quest-arrow"></span></span>
+            <span class="quest-copy"><b id="quest-title">Meet the Professor</b><small id="quest-text"></small></span>
+          </button>
+          <div class="hud-right">
+            <div class="badges frame" aria-label="Badges"><span id="badges" class="badge-row"></span><b id="badge-n">0/5</b></div>
+            <button id="sound-btn" class="hud-btn frame" type="button" aria-label="Mute sound"></button>
+            <button id="help-btn" class="hud-btn frame" type="button" aria-label="How to play">?</button>
+            <button id="menu-btn" class="hud-btn frame menu-btn" type="button" aria-label="Open menu"><span>☰</span><em>MENU</em></button>
+          </div>
+        </div>
+        <div id="loc-pop" class="loc-pop" aria-live="polite"><span id="loc-name">Hilbert Hollow</span></div>
+        <div id="prompt" class="prompt frame" hidden><kbd id="prompt-key">E</kbd><span id="prompt-label">Talk</span></div>
+
+        <!-- Dialogue (handheld style) -->
+        <div id="dialogue" class="dialogue" hidden>
+          <div id="dlg-face" class="dlg-face" hidden></div>
+          <div class="dlg-box">
+            <b id="dlg-name" class="dlg-name"></b>
+            <p id="dlg-text" class="dlg-text" aria-live="polite"></p>
+            <span class="dlg-more" aria-hidden="true">▼</span>
+          </div>
+          <div id="dlg-choices" class="dlg-choices frame" hidden></div>
+        </div>
+
+        <!-- Start menu -->
+        <nav id="menu" class="menu" hidden aria-label="Menu">
+          <div class="menu-box frame">
+            <div id="menu-who" class="menu-who"></div>
+            <div id="menu-list" class="menu-list"></div>
+          </div>
+          <p id="menu-desc" class="menu-desc frame"></p>
+        </nav>
+
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <div id="fade" class="fade"></div>
+
+        <!-- Title screen -->
+        <section id="title" class="title">
+          <div class="title-card">
+            <div class="logo" aria-label="Qubit Quest">
+              <span class="logo-1">QUBIT</span><span class="logo-2">QUEST</span>
+              <span class="logo-sub">The Newton Chronicles</span>
+            </div>
+            <div class="title-hero" aria-hidden="true"><span class="orb"></span><span class="hero-cat"></span></div>
+            <div class="title-actions">
+              <button id="btn-continue" class="lb primary" type="button" hidden>▶ Continue <small id="continue-info"></small></button>
+              <button id="btn-new" class="lb primary" type="button">▶ New game</button>
+              <button id="btn-howto" class="lb quiet" type="button">How to play</button>
+            </div>
+            <p class="title-foot">Learn real quantum computing. No maths. One very classical cat.</p>
+          </div>
+        </section>
+
+        <!-- Name entry -->
+        <section id="names" class="names" hidden>
+          <form class="names-card frame" onsubmit="return false">
+            <h2>Who’s exploring?</h2>
+            <label>Your name
+              <span class="field"><input id="in-player" maxlength="12" autocomplete="off" placeholder="Alex" /><button id="dice-p" type="button" class="dice" aria-label="Random name">⚄</button></span>
+            </label>
+            <label>Your rival’s name
+              <span class="field"><input id="in-rival" maxlength="12" autocomplete="off" placeholder="Nova" /><button id="dice-r" type="button" class="dice" aria-label="Random rival name">⚄</button></span>
+            </label>
+            <p class="names-note">About 25 minutes · no physics needed · saves on this device</p>
+            <div class="names-actions">
+              <button id="names-back" type="button" class="lb quiet">Back</button>
+              <button id="names-go" type="button" class="lb primary">Start adventure ▶</button>
+            </div>
+          </form>
+        </section>
+      </main>
+
+      <!-- Touch controls -->
+      <div id="pad" class="pad" aria-label="Touch controls">
+        <div id="dpad" class="dpad" aria-label="Direction pad"><i class="u"></i><i class="r"></i><i class="d"></i><i class="l"></i><b></b></div>
+        <button id="btn-start" class="pad-start" type="button" aria-label="Menu">☰</button>
+        <div class="ab">
+          <button id="btn-b" class="pad-btn b" type="button" aria-label="B: back, hold to run">B</button>
+          <button id="btn-a" class="pad-btn a" type="button" aria-label="A: talk or confirm">A</button>
+        </div>
+      </div>
+
+      <!-- Full-screen layers -->
+      <section id="panel" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="panel-title">
+        <div class="panel-frame frame">
+          <header class="panel-head"><h2 id="panel-title"></h2><button id="panel-close" class="lab-x" type="button" aria-label="Close">✕</button></header>
+          <div id="panel-content" class="panel-content"></div>
+        </div>
+      </section>
+      <section id="lab" class="lab-layer" hidden></section>
+    </div>
+    <script>
+      /* SCRIPTS */
+    </script>
+  </body>
+</html>

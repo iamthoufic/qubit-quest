@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Art preview</title>
+<style>body{background:#2a2433;margin:0;padding:8px}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="c" width="420" height="300"></canvas>
+<script src="../src/art.js"></script>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d');g.imageSmoothingEnabled=false;
+const S=3;c.style.width=c.width*S+'px';c.style.height=c.height*S+'px';
+g.fillStyle=Art.C.grass;g.fillRect(0,0,c.width,c.height);
+let x=2,y=2;
+for(const n of Object.keys(Art.CAST)){const s=Art.person(n);let dx=0;for(const d of ['down','up','left','right'])for(const f of [0,1,2]){if(d!=='down'&&f===2&&false){} g.drawImage(s[d][f],x+dx,y);dx+=16;} y+=28; if(y>270){y=2;x+=200;}}
+const cat=Art.cat();let cx=2;for(const d of ['down','up','left','right'])for(const f of[0,1]){g.drawImage(cat[d][f],cx,282);cx+=17}
+</script></body></html>
