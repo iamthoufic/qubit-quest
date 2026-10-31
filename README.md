@@ -35,12 +35,23 @@ npm run dev        # http://localhost:4173
 | **Secret Tower.** BB84: a clean line shows ~0% errors, Eve's line ~25%. | **Gate Guide.** Every gate, with a qubit to experiment on. |
 
 <p align="center">
-  <img src="docs/screenshots/mobile-world.png" width="260" alt="Phone layout with touch controls" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/mobile-lab.png" width="260" alt="The Phase Lab on a phone" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/lab-interior.png" width="420" alt="Schrödinger's laboratory" />
+  <img src="docs/screenshots/lab-interior.png" width="100%" alt="Schrödinger's laboratory with a dilution refrigerator, chalkboard and the Playground terminal" />
+  <br />
+  <sub><b>Schrödinger's lab.</b> Every building has its own furnished interior and equipment.</sub>
 </p>
+
+### On phones
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/mobile-world.png" width="260" alt="Phone layout with touch controls" /></td>
+    <td align="center"><img src="docs/screenshots/mobile-lab.png" width="260" alt="The Phase Lab on a phone" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Handheld-style touch controls</sub></td>
+    <td align="center"><sub>The lab fits the screen, no scrolling</sub></td>
+  </tr>
+</table>
 
 ## What players learn
 
