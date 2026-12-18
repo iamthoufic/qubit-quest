@@ -179,6 +179,56 @@
       explain: "Eve had to measure to read the qubits, and guessing the wrong way disturbs them. That leaves a trail of errors.",
       takeaway: "Measuring disturbs qubits and unknown states can’t be copied, so eavesdroppers get caught.",
     },
+    6: {
+      title: "The Reverse Lab",
+      badge: "Reverse",
+      mentor: "landauer",
+      mentorName: "Rolf Landauer",
+      color: "#3a9aaa",
+      qubits: 2,
+      concept: "Reversibility & undoing entanglement",
+      intro: [
+        ["Welcome to the summit, " + P + ". My motto: information is physical. Erasing a bit even costs a whisker of energy.", []],
+        ["Quantum gates never erase anything. Every gate can be run backwards. Watch: H then H is like doing nothing.", [["H", 0], ["H", 0]], "circuit"],
+        ["Here’s a Bell pair: H on q0, then Link. Only 00 and 11 remain. Entangled.", [["H", 0], "CNOT"], "viz"],
+        ["To untie a circuit, undo its gates in reverse order: the last gate first.", [["H", 0], "CNOT"], "circuit"],
+        ["Let’s see if you can unmake entanglement itself. Newton is sceptical.", []],
+      ],
+      steps: [
+        { goal: "A Bell pair is locked in. Untangle it so it reads 00 every time.", target: { "00": 1, "01": 0, 10: 0, 11: 0 }, palette: ["H", "X", "CNOT", "Z"], preset: [["H", 0], "CNOT"], min: 4, hint: "Reverse order: Link (CNOT) first, then pick wire q0 and add Fuzz (H).", win: "Untangled! Running the gates backwards took the pair straight back to |00⟩." },
+        { goal: "A mystery pair is locked in. Undo it to reveal how it started: make it read 01 every time.", target: { "00": 0, "01": 1, 10: 0, 11: 0 }, palette: ["H", "X", "CNOT", "Z"], preset: [["X", 0], ["H", 0], "CNOT"], min: 5, hint: "Same trick: Link, then H on q0. Whatever is left is the secret first gate.", win: "01! Undoing the circuit revealed the X that started it all." },
+      ],
+      question: "You apply H, then X, to a fresh qubit. Which gates undo it?",
+      answers: ["X, then H", "H, then X", "Measure it twice"],
+      answer: 0,
+      explain: "Undo gates in reverse order, last one first. X undoes X, then H undoes H. Measuring can’t undo anything: it collapses the state.",
+      takeaway: "Quantum gates are reversible: run them backwards, last first, to undo a circuit, even entanglement.",
+    },
+    7: {
+      title: "The Dense Code Lab",
+      badge: "Dense",
+      mentor: "bennett",
+      mentorName: "Charles Bennett",
+      color: "#c8583a",
+      qubits: 2,
+      concept: "Superdense coding",
+      intro: [
+        ["Hello, " + P + "! Alice wants to send Bob two bits, but she may send him only one qubit.", []],
+        ["The trick: they share a Bell pair beforehand. Alice keeps q0; Bob keeps q1.", [["H", 0], "CNOT"], "viz"],
+        ["Alice encodes on her qubit only. Nothing means 00. X means 10. Z means 01. X then Z means 11.", [["H", 0], "CNOT", ["X", 0]], "viz"],
+        ["She sends q0 to Bob. He decodes with Link, then H on q0, and measures both…", [["H", 0], "CNOT", ["X", 0], "CNOT", ["H", 0]], "circuit"],
+        ["…10, exactly the message! One qubit sent, two bits received. Stephen Wiesner and I called it superdense coding.", [["H", 0], "CNOT", ["X", 0], "CNOT", ["H", 0]], "results"],
+      ],
+      steps: [
+        { goal: "Send the message 11. The shared pair is ready: encode on q0, then decode.", target: { "00": 0, "01": 0, 10: 0, 11: 1 }, palette: ["X", "Z", "CNOT", "H"], preset: [["H", 0], "CNOT"], min: 6, need: ["X", "Z"], hint: "Wire q0: Flip Paw (X), then Twist (Z). Then Link (CNOT), then H on q0.", win: "Bob reads 11! Two bits arrived in one qubit." },
+        { goal: "A fresh pair. Now send 01.", target: { "00": 0, "01": 1, 10: 0, 11: 0 }, palette: ["X", "Z", "CNOT", "H"], preset: [["H", 0], "CNOT"], min: 5, need: ["Z"], hint: "Encode 01 with a single Twist (Z) on q0. Then Link, then H on q0.", win: "01 delivered. Bob owes Alice a cocoa." },
+      ],
+      question: "With an entangled pair shared in advance, how many classical bits can one sent qubit deliver?",
+      answers: ["One", "Two", "As many as you like"],
+      answer: 1,
+      explain: "Superdense coding delivers two bits per qubit, but only thanks to the pair shared earlier. On its own, one qubit can carry at most one bit.",
+      takeaway: "Superdense coding: a shared entangled pair lets one sent qubit carry two classical bits.",
+    },
     sandbox: {
       title: "Quantum Playground",
       mentor: "aide",
@@ -822,7 +872,7 @@
   function renderReward() {
     const box = el("section", "reward");
     const art = Art();
-    const idx = typeof S.kind === "number" && S.kind >= 0 && S.kind < 5 ? S.kind : -1;
+    const idx = typeof S.kind === "number" && S.kind >= 0 && S.kind !== 5 ? (S.kind > 5 ? S.kind - 1 : S.kind) : -1;
     const medal = el("div", "medal");
     if (idx >= 0) {
       const c = el("canvas");

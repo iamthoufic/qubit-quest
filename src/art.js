@@ -106,6 +106,12 @@
     leafD: "#2a6f39",
     leafL: "#6cc461",
     trunk: "#8a5a32",
+    snow: "#eaf3fb",
+    snowD: "#c9dcef",
+    snowL: "#ffffff",
+    ice: "#a8d8f0",
+    iceD: "#6fa8cc",
+    iceL: "#bfe6f8",
     q0: "#38a3e6",
     q1: "#f07a3a",
     glow: "#7ef3ff",
@@ -522,14 +528,14 @@
     return c;
   }
   /* Edge mask bits: n=1 e=2 s=4 w=8 (set when that neighbour is NOT the same terrain). */
-  function pathTile(mask, seed, color = C.path, dark = C.pathD, light = C.pathL) {
+  function pathTile(mask, seed, color = C.path, dark = C.pathD, light = C.pathL, edge = C.grass) {
     const [c, g] = make(16, 16);
     const { r, p } = pen(g);
     r(0, 0, 16, 16, color);
     const rand = rng(seed);
     for (let i = 0; i < 4; i++) p(Math.floor(rand() * 15), Math.floor(rand() * 15), dark);
     p(Math.floor(rand() * 15), Math.floor(rand() * 15), light);
-    const G = C.grass,
+    const G = edge,
       E = shade(dark, -0.05);
     if (mask & 1) r(0, 0, 16, 2, G), r(0, 2, 16, 1, E);
     if (mask & 4) r(0, 14, 16, 2, G), r(0, 13, 16, 1, light);
@@ -540,6 +546,43 @@
     if ((mask & 3) === 3) r(12, 2, 2, 1, G), r(13, 2, 1, 2, G);
     if ((mask & 12) === 12) r(2, 13, 2, 1, G), r(2, 12, 1, 2, G);
     if ((mask & 6) === 6) r(12, 13, 2, 1, G), r(13, 12, 1, 2, G);
+    return c;
+  }
+  /* Snowfield: soft blue-white with drifts and the odd sparkle. */
+  function snowTile(seed, frame = 0) {
+    const [c, g] = make(16, 16);
+    const { r, p } = pen(g);
+    const rand = rng(seed + 11);
+    r(0, 0, 16, 16, C.snow);
+    for (let i = 0; i < 3; i++) {
+      const x = Math.floor(rand() * 12),
+        y = Math.floor(rand() * 13);
+      r(x, y + 1, 4, 1, C.snowD);
+      r(x + 1, y, 2, 1, "#ffffff");
+    }
+    if (seed % 3 === 0) p(Math.floor(rand() * 15), Math.floor(rand() * 15), frame % 2 ? "#ffffff" : C.snowL);
+    if (seed % 5 === 1) p(3 + (seed % 9), 11, "#a6c2dc");
+    return c;
+  }
+  /* Frozen lake ice, with a crack or two and a moving glint. Edge mask: neighbours that are not ice. */
+  function iceTile(mask, frame, seed) {
+    const [c, g] = make(16, 16);
+    const { r, p } = pen(g);
+    r(0, 0, 16, 16, C.ice);
+    r(0, 0, 16, 8, C.iceL);
+    const rand = rng(seed);
+    if (rand() < 0.5) {
+      let x = Math.floor(rand() * 10) + 3,
+        y = Math.floor(rand() * 6) + 4;
+      for (let i = 0; i < 6; i++) p(x, y, C.iceD), (x += rand() < 0.5 ? 1 : 0), (y += 1);
+    }
+    const gx = (frame * 4 + seed) % 20;
+    if (gx < 14) r(gx, 3, 2, 1, "#ffffff"), p(gx + 1, 4, "#ffffff");
+    const S = C.snow;
+    if (mask & 1) r(0, 0, 16, 2, S), r(0, 2, 16, 1, C.snowD);
+    if (mask & 4) r(0, 14, 16, 2, S), r(0, 13, 16, 1, "#ffffff");
+    if (mask & 8) r(0, 0, 2, 16, S), r(2, 0, 1, 16, C.snowD);
+    if (mask & 2) r(14, 0, 2, 16, S), r(13, 0, 1, 16, C.snowD);
     return c;
   }
   function waterTile(mask, frame) {
@@ -617,9 +660,42 @@
   }
 
   /* ---------------- Big objects ---------------- */
+  /* A snow-laden pine for Coherence Peaks. */
+  function pine() {
+    const [c, g] = make(32, 40);
+    const { r, p } = pen(g);
+    r(14, 30, 4, 8, C.trunk);
+    r(16, 30, 2, 8, "#5f3c1e");
+    r(10, 37, 12, 2, "#c9dcef");
+    const D = "#2f6a5a",
+      M = "#3f8a6e",
+      S = "#f4f9ff";
+    /* Three stacked tiers, each dusted with snow on top. */
+    const tier = (y, half, h) => {
+      for (let j = 0; j < h; j++) {
+        const w = Math.round(2 + ((half - 2) * j) / (h - 1));
+        r(16 - w, y + j, w * 2, 1, j > h - 3 ? D : M);
+      }
+      for (let j = 0; j < 3; j++) {
+        const w = Math.round(2 + ((half - 2) * j) / (h - 1));
+        r(16 - w, y + j, w * 2, 1, S);
+      }
+      r(16 - half + 2, y + h - 3, 3, 1, S);
+      r(16 + half - 6, y + h - 4, 3, 1, S);
+    };
+    tier(1, 7, 10);
+    tier(8, 11, 12);
+    tier(17, 15, 14);
+    for (const [x, y] of [[12, 22], [19, 26], [15, 13], [21, 18]]) p(x, y, "#dfeefa");
+    return outline(c, "#1f3a36");
+  }
   function tree(kind = 0) {
     const key = "tree" + kind;
     if (cache.has(key)) return cache.get(key);
+    if (kind === 2) {
+      cache.set(key, pine());
+      return cache.get(key);
+    }
     const [c, g] = make(32, 40);
     const { r, p } = pen(g);
     const L = kind === 1 ? "#4a8a9a" : C.leaf,
@@ -787,6 +863,18 @@
       r(x + 2, y + 3, 2, 4, col);
       r(x + 10, y + 3, 2, 4, col);
       r(x + 3, y + 7, 8, 2, col);
+    } else if (e === "rev") {
+      /* Two arrows chasing each other: undo. */
+      r(x + 3, y + 4, 8, 2, col);
+      r(x + 9, y + 2, 2, 2, col), r(x + 10, y + 3, 2, 2, col);
+      r(x + 3, y + 9, 8, 2, col);
+      r(x + 3, y + 11, 2, 2, col), r(x + 2, y + 10, 2, 2, col);
+    } else if (e === "dense") {
+      /* One ket carrying two bits. */
+      r(x + 2, y + 3, 2, 8, col);
+      r(x + 10, y + 3, 1, 2, col), r(x + 11, y + 5, 1, 2, col), r(x + 10, y + 7, 1, 2, col), r(x + 11, y + 9, 1, 2, col);
+      r(x + 5, y + 4, 1, 6, col);
+      r(x + 7, y + 4, 2, 1, col), r(x + 8, y + 5, 1, 4, col), r(x + 7, y + 9, 2, 1, col);
     } else if (e === "eye") {
       r(x + 2, y + 5, 8, 2, col);
       r(x + 4, y + 4, 4, 4, col);
@@ -1288,6 +1376,31 @@
       r(4, 14, 8, 2, "#5a6270");
       return outline(c, C.ink);
     },
+    snowman(v) {
+      const small = v === 1;
+      const [c, g] = make(16, small ? 14 : 24);
+      const { r, p } = pen(g);
+      const W = "#f6fbff",
+        D = "#c9dcef";
+      if (small) {
+        r(3, 6, 10, 7, W), r(2, 8, 12, 4, W), r(3, 11, 10, 2, D);
+        r(4, 2, 8, 6, W), r(3, 3, 10, 4, W);
+        r(4, 0, 2, 3, W), r(10, 0, 2, 3, W);
+        p(6, 4, "#2a2433"), p(9, 4, "#2a2433"), r(6, 3, 1, 1, "#2a2433"), r(9, 3, 1, 1, "#2a2433");
+        p(7, 6, "#f07a3a"), p(8, 6, "#f07a3a");
+        return outline(c, C.ink);
+      }
+      r(2, 14, 12, 9, W), r(1, 16, 14, 5, W), r(2, 20, 12, 3, D);
+      r(4, 7, 8, 8, W), r(3, 9, 10, 4, W);
+      r(5, 0, 6, 2, "#2a2433"), r(4, 2, 8, 1, "#2a2433");
+      r(5, 3, 6, 5, W);
+      p(6, 4, "#2a2433"), p(9, 4, "#2a2433");
+      r(8, 6, 3, 1, "#f07a3a");
+      r(4, 8, 8, 2, "#d84a4a"), r(10, 10, 2, 3, "#d84a4a");
+      p(8, 11, "#2a2433"), p(8, 13, "#2a2433"), p(8, 17, "#2a2433");
+      r(0, 10, 3, 1, "#8a5a32"), r(13, 9, 3, 1, "#8a5a32");
+      return outline(c, C.ink);
+    },
     crate() {
       const [c, g] = make(16, 16);
       const { r } = pen(g);
@@ -1304,7 +1417,7 @@
     if (cache.has(key)) return cache.get(key);
     const [c, g] = make(16, 16);
     const { r, p } = pen(g);
-    const cols = ["#e0884a", "#4a9ad8", "#9a6ad8", "#d86aa0", "#d8b03a"];
+    const cols = ["#e0884a", "#4a9ad8", "#9a6ad8", "#d86aa0", "#d8b03a", "#3abac8", "#e0603a"];
     const col = earned ? cols[i] : "#b8b8c0",
       d = shade(col, -0.3),
       l = shade(col, 0.4);
@@ -1319,6 +1432,10 @@
           r(8 - w / 2, y + 1, w, 1, col);
         }
       },
+      /* Reverse: a snowflake-ish round-trip ring. */
+      () => (r(3, 1, 10, 14, col), r(1, 3, 14, 10, col), r(6, 5, 4, 6, d)),
+      /* Dense: a stacked pair of bars, two bits in one. */
+      () => (r(2, 2, 12, 5, col), r(2, 9, 12, 5, col), r(1, 3, 14, 3, col), r(1, 10, 14, 3, col)),
     ];
     shapes[i]();
     r(5, 4, 3, 2, l);
@@ -1342,6 +1459,8 @@
     tallGrass,
     flowerTile,
     pathTile,
+    snowTile,
+    iceTile,
     waterTile,
     bridgeTile,
     plazaTile,

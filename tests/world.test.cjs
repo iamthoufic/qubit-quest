@@ -86,10 +86,23 @@ test("Rooms: every mentor and object can be reached from the door", () => {
   }
 });
 
-test("Each lab has exactly one mentor, and there are nine quantum facts", () => {
+test("Each lab has exactly one mentor, and there are twelve quantum facts", () => {
   const labs = Object.values(rooms).flatMap((r) => r.npcs.filter((n) => n.lab !== undefined).map((n) => n.lab));
-  assert.deepEqual(labs.sort(), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(labs.sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
   const ids = towns.flatMap((t) => t.quanta.map((q) => q.id));
-  assert.equal(new Set(ids).size, 9);
+  assert.equal(new Set(ids).size, 12);
+  assert.equal(Object.keys(facts).length, 12);
   for (const id of ids) assert.ok(facts[id], id);
+});
+
+test("Roads connect the four towns both ways", () => {
+  assert.equal(towns.length, 4);
+  for (const m of towns)
+    for (const e of m.exits) {
+      const back = towns[e.to].exits.find((x) => x.to === m.id);
+      assert.ok(back, m.name + " → " + towns[e.to].name + " has a road back");
+      assert.notEqual(back.side, e.side);
+    }
+  const peaks = towns[3];
+  assert.ok(peaks.snow && peaks.ground.flat().every((t) => "npk".includes(t)), "Coherence Peaks is all snow, road and ice");
 });

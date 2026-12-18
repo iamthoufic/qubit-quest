@@ -27,17 +27,22 @@ test("Each challenge has a working solution built only from its palette", () => 
   const solutions = {
     "-1": [[]],
     0: [[g("X")], [g("X")]],
-    1: [[g("H")], [g("H"), g("H")]],
+    1: [[g("H")], [g("H")]],
     2: [[g("H"), CX], [g("H"), CX, g("X", 1)]],
     3: [[g("H"), g("Z"), g("H")]],
+    6: [[CX, g("H")], [CX, g("H")]],
+    7: [[g("X"), g("Z"), CX, g("H")], [g("Z"), CX, g("H")]],
   };
   for (const [kind, list] of Object.entries(solutions)) {
     const def = Labs.defs[kind];
     def.steps.forEach((step, i) => {
+      const pre = (step.preset || []).map((x) => (x === "CNOT" ? CX : Array.isArray(x) ? g(x[0], x[1]) : g(x)));
       const gates = list[i];
+      if (step.min) assert.ok(pre.length + gates.length >= step.min, kind + " step " + i + " meets the minimum gate count");
+      if (step.need) for (const t of step.need) assert.ok(gates.some((x) => x.type === t), kind + " step " + i + " uses " + t);
       for (const x of gates) assert.ok(step.palette.includes(x.type) || x.type === "CNOT", kind + " step " + i + " uses " + x.type);
       if (step.ban) for (const x of gates) assert.ok(!step.ban.includes(x.type));
-      assert.ok(matches(probs(gates, def.qubits), step.target), "lab " + kind + " step " + i);
+      assert.ok(matches(probs([...pre, ...gates], def.qubits), step.target), "lab " + kind + " step " + i);
     });
   }
 });
@@ -86,4 +91,19 @@ test("Quiz answers point at a real option and every lab teaches a takeaway", () 
     assert.ok(d.takeaway.length > 20);
     assert.ok(d.intro.length >= 4);
   }
+});
+
+test("Superdense coding decodes all four messages", () => {
+  const bell = [g("H"), CX];
+  const encode = { "00": [], 10: [g("X")], "01": [g("Z")], 11: [g("X"), g("Z")] };
+  for (const [msg, enc] of Object.entries(encode)) {
+    const p = probs([...bell, ...enc, CX, g("H")], 2);
+    assert.ok(Math.abs(p[msg] - 1) < 1e-9, "message " + msg);
+  }
+});
+
+test("Un-entangling needs the reverse order", () => {
+  const bell = [g("H"), CX];
+  assert.ok(!matches(probs([...bell, g("H"), CX], 2), Labs.defs[6].steps[0].target), "H then CNOT does not undo the pair");
+  assert.ok(!matches(probs([...bell, g("X"), CX, g("H")], 2), Labs.defs[7].steps[1].target), "X encodes 10, not 01");
 });

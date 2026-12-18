@@ -11,6 +11,9 @@
     ctx = canvas.getContext("2d");
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const BADGES = ["Bit", "Wave", "Link", "Phase", "Seeker"];
+  /* Bonus chapter badges, earned in Coherence Peaks after Team Eve is stopped. */
+  const BONUS = { 6: "Reverse", 7: "Dense" };
+  const LABS_TOTAL = 8;
   const LAB_HOME = [
     { map: 0, building: "planck", mentor: "planck" },
     { map: 0, building: "heisenberg", mentor: "heisenberg" },
@@ -18,6 +21,8 @@
     { map: 1, building: "feynman", mentor: "feynman" },
     { map: 2, building: "grover", mentor: "grover" },
     { map: 2, building: "eve", mentor: "evil" },
+    { map: 3, building: "landauer", mentor: "landauer" },
+    { map: 3, building: "bennett", mentor: "bennett" },
   ];
   const UNLOCK_GATE = { 0: "X", 1: "H", 2: "CNOT", 3: "Z", 4: "MARK" };
 
@@ -28,8 +33,8 @@
       player: "Alex",
       rival: "Nova",
       intro: false,
-      completed: [false, false, false, false, false, false],
-      answers: [null, null, null, null, null, null],
+      completed: Array(LABS_TOTAL).fill(false),
+      answers: Array(LABS_TOTAL).fill(null),
       scene: { kind: "room", id: "home", town: 0 },
       x: 5,
       y: 4,
@@ -51,14 +56,21 @@
   }
   let state = defaults();
   function validSave(s) {
-    return s && s.v === 2 && Array.isArray(s.completed) && s.completed.length === 6 && s.scene && typeof s.x === "number";
+    return s && s.v === 2 && Array.isArray(s.completed) && (s.completed.length === 6 || s.completed.length === LABS_TOTAL) && s.scene && typeof s.x === "number";
+  }
+  /* Saves from before the Coherence Peaks chapter have six labs: pad them out. */
+  function migrate(s) {
+    const out = { ...defaults(), ...s };
+    out.completed = [...s.completed, ...Array(LABS_TOTAL).fill(false)].slice(0, LABS_TOTAL);
+    out.answers = [...(s.answers || []), ...Array(LABS_TOTAL).fill(null)].slice(0, LABS_TOTAL);
+    return out;
   }
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const s = JSON.parse(raw);
-      return validSave(s) ? { ...defaults(), ...s } : null;
+      return validSave(s) ? migrate(s) : null;
     } catch {
       return null;
     }
@@ -95,15 +107,129 @@
       audio[k] = a;
     }
   }
-  let musicTrack = null;
+  let musicTrack = null,
+    playing = null;
+  const BASE_VOL = 0.32;
+  /* Smooth volume ramps so tracks crossfade instead of cutting. */
+  function fadeVol(a, to, ms, done) {
+    clearInterval(a._fade);
+    const from = a.volume,
+      t0 = performance.now();
+    a._fade = setInterval(() => {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      a.volume = Math.max(0, Math.min(1, from + (to - from) * k));
+      if (k >= 1) {
+        clearInterval(a._fade);
+        if (done) done();
+      }
+    }, 30);
+  }
+  function startTrack(k) {
+    if (k === "peaks") return Synth.start();
+    const a = audio[k];
+    if (!a) return;
+    if (a.paused) a.volume = 0;
+    a.play().catch(() => {});
+    fadeVol(a, BASE_VOL, 700);
+  }
+  function stopTrack(k) {
+    if (k === "peaks") return Synth.stop();
+    const a = audio[k];
+    if (a) fadeVol(a, 0, 450, () => a.pause());
+  }
   function music(track) {
     if (track !== undefined) musicTrack = track;
-    for (const [k, a] of Object.entries(audio)) if (k !== "badge" && k !== musicTrack) a.pause();
-    const a = audio[musicTrack];
-    if (a && state.music && started && !document.hidden) a.play().catch(() => {});
-    else if (a) a.pause();
+    const want = state.music && started && !document.hidden ? musicTrack : null;
+    if (want !== playing) {
+      if (playing) stopTrack(playing);
+      if (want) startTrack(want);
+      playing = want;
+    } else if (want && want !== "peaks" && audio[want] && audio[want].paused) startTrack(want);
     updateSoundButton();
   }
+  /* A small look-ahead sequencer: the Coherence Peaks theme is composed here, not sampled.
+   * D minor, i–VI–III–VII, a music-box lead over a soft pulse bass, with a snowy echo. */
+  const Synth = (() => {
+    const BPM = 84,
+      EIGHTH = 60 / BPM / 2;
+    const _ = null;
+    const lead = [69, _, 74, _, 77, 76, 74, _, 77, _, 74, _, 70, _, 69, _, 72, _, 77, _, 81, 79, 77, _, 76, _, 79, _, 76, 74, 72, _,
+      74, 77, 81, _, 79, 77, 76, _, 74, _, 77, _, 74, _, 70, _, 69, 72, 77, _, 76, _, 72, _, 76, _, 67, _, 69, _, _, _];
+    const roots = [38, 34, 41, 36];
+    const chords = [[62, 65, 69], [58, 62, 65], [65, 69, 72], [60, 64, 67]];
+    let ctx = null,
+      out = null,
+      timer = null,
+      step = 0,
+      next = 0;
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    function voice(type, f, t, dur, vol, dest) {
+      const o = ctx.createOscillator(),
+        g = ctx.createGain();
+      o.type = type;
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(dest);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    }
+    function schedule() {
+      while (next < ctx.currentTime + 0.25) {
+        const i = step % lead.length,
+          bar = Math.floor(i / 8) % 4;
+        if (lead[i] !== null) {
+          voice("triangle", hz(lead[i]), next, EIGHTH * 2.2, 0.16, out);
+          voice("sine", hz(lead[i] + 12), next, EIGHTH * 1.4, 0.04, out);
+        }
+        if (i % 8 === 0) {
+          for (const n of chords[bar]) voice("sine", hz(n), next, EIGHTH * 7.5, 0.035, out);
+        }
+        if (i % 4 === 0) voice("square", hz(roots[bar] + (i % 8 === 4 ? 7 : 0)), next, EIGHTH * 1.6, 0.03, out);
+        if (i % 2 === 1 && Math.random() < 0.25) voice("sine", hz(chords[bar][Math.floor(Math.random() * 3)] + 24), next, 0.25, 0.015, out);
+        next += EIGHTH;
+        step++;
+      }
+    }
+    return {
+      start() {
+        try {
+          ctx = actx ||= new (window.AudioContext || window.webkitAudioContext)();
+          if (ctx.state === "suspended") ctx.resume();
+          if (timer) return;
+          out = ctx.createGain();
+          out.gain.setValueAtTime(0.0001, ctx.currentTime);
+          out.gain.exponentialRampToValueAtTime(0.9, ctx.currentTime + 0.8);
+          const echo = ctx.createDelay(),
+            fb = ctx.createGain(),
+            wet = ctx.createGain();
+          echo.delayTime.value = EIGHTH * 3;
+          fb.gain.value = 0.32;
+          wet.gain.value = 0.3;
+          out.connect(ctx.destination);
+          out.connect(echo).connect(fb).connect(echo);
+          echo.connect(wet).connect(ctx.destination);
+          step = 0;
+          next = ctx.currentTime + 0.1;
+          schedule();
+          timer = setInterval(schedule, 90);
+        } catch {}
+      },
+      stop() {
+        if (!timer) return;
+        clearInterval(timer);
+        timer = null;
+        const g = out;
+        try {
+          g.gain.cancelScheduledValues(ctx.currentTime);
+          g.gain.setValueAtTime(g.gain.value, ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
+          setTimeout(() => g.disconnect(), 1500);
+        } catch {}
+      },
+    };
+  })();
   /* Tiny square-wave chiptune effects. */
   function sfx(kind) {
     if (!state.sound) return;
@@ -128,6 +254,8 @@
         collect: [[784, 0.05], [988, 0.05], [1318, 0.1]],
         lamp: [[392, 0.06], [784, 0.12]],
         menu: [[660, 0.03], [880, 0.04]],
+        notice: [[988, 0.03], [1480, 0.05]],
+        fanfare: [[523, 0.08], [659, 0.08], [784, 0.08], [1046, 0.1], [784, 0.06], [1046, 0.22]],
       }[kind] || [[600, 0.04]];
       let t = actx.currentTime;
       for (const [f, d] of notes) {
@@ -205,11 +333,18 @@
   function hash(x, y, s = 0) {
     return ((x * 73856093) ^ (y * 19349663) ^ (s * 83492791)) >>> 0;
   }
+  /* Dirt roads in the green towns; trodden snow tracks in the mountains. */
+  const roadCache = new Map();
+  function roadTile(m, mask, seed) {
+    const key = (m.snow ? "s" : "g") + mask + ":" + seed;
+    if (!roadCache.has(key)) roadCache.set(key, m.snow ? Art.pathTile(mask, seed, "#d9cdbd", "#b8a68c", "#efe6da", Art.C.snow) : Art.pathTile(mask, seed));
+    return roadCache.get(key);
+  }
   function renderGround(m, f) {
     const [c, g] = Art.make(m.w * T, m.h * T);
     const tileCache = {};
     const cached = (key, fn) => tileCache[key] || (tileCache[key] = fn());
-    const grassy = (t) => t === "g" || t === "G" || t === "f";
+    const grassy = (t) => t === "g" || t === "G" || t === "f" || t === "n";
     for (let y = 0; y < m.h; y++)
       for (let x = 0; x < m.w; x++) {
         const t = m.ground[y][x];
@@ -218,9 +353,13 @@
         if (t === "g") tile = cached("g" + (hash(x, y) % 6), () => Art.grassTile(hash(x, y) % 6, hash(x, y) % 6 === 2 ? 1 : 0));
         else if (t === "G") tile = cached("G" + (f % 2), () => Art.tallGrass(f % 2));
         else if (t === "f") tile = cached("f" + (hash(x, y) % 4) + (f % 2), () => Art.flowerTile((hash(x, y) % 4) + 1, f % 2));
-        else if (t === "p") {
+        else if (t === "n") tile = cached("n" + (hash(x, y) % 9) + (f % 2), () => Art.snowTile(hash(x, y) % 9, f % 2));
+        else if (t === "k") {
+          const k = mask((n) => n !== "k");
+          tile = cached("k" + k + f + (hash(x, y) % 4), () => Art.iceTile(k, f, hash(x, y) % 4));
+        } else if (t === "p") {
           const k = mask(grassy);
-          tile = cached("p" + k + (hash(x, y) % 3), () => Art.pathTile(k, hash(x, y) % 3));
+          tile = cached("p" + k + (hash(x, y) % 3), () => roadTile(m, k, hash(x, y) % 3));
         } else if (t === "S") {
           const k = mask(grassy);
           tile = cached("S" + k, () => Art.pathTile(k, 7, Art.C.sand, "#d9c27e", "#fff4cf"));
@@ -286,6 +425,7 @@
       if (scene.map.id === 0) return !c[1] || c[5];
       if (scene.map.id === 1) return c[1] && !c[3];
       if (scene.map.id === 2) return c[3] && !c[4];
+      if (scene.map.id === 3) return c[5];
     }
     if (n.id === "trapped") return !c[5];
     if (n.id === "listener1" || n.id === "listener2") return !c[5];
@@ -298,6 +438,7 @@
       if (n.id === "guard" && state.guardMoved) (r.x = 24), (r.y = 9), (r.px = r.x * T), (r.py = r.y * T), (r.dir = "left");
       return r;
     });
+    resetFx(m);
     flies = [];
     if (m.fireflies) {
       for (let i = 0; i < m.fireflies.count; i++) {
@@ -372,9 +513,13 @@
     routeAct = null;
     clickMark = null;
     spawn();
-    music(kind === "room" && scene.map.id !== "home" && scene.map.id !== "cafe" && scene.map.id !== "retreat" ? "lab" : "town");
+    music(trackFor());
     updateHUD();
     showLocation();
+  }
+  function trackFor() {
+    if (scene.kind === "room") return ["home", "cafe", "retreat", "lodge"].includes(scene.map.id) ? (scene.town === 3 ? "peaks" : "town") : "lab";
+    return scene.town === 3 ? "peaks" : "town";
   }
   function enterBuilding(b) {
     sfx("door");
@@ -692,8 +837,8 @@
     held.clear();
     padDir = null;
     route = [];
-    const need = BADGES[ex.need];
-    await say([{ name: "Newton", sprite: "cat", text: "Newton sits down in the road and refuses to budge." }, { name: "", text: "The road ahead opens once you earn the " + need + " Badge." }]);
+    const need = ex.need === 5 ? "once Team Eve’s relay is shut down. The snow up there is Eve’s doing, apparently." : "once you earn the " + BADGES[ex.need] + " Badge.";
+    await say([{ name: "Newton", sprite: "cat", text: "Newton sits down in the road and refuses to budge." }, { name: "", text: "The road ahead opens " + need }]);
   }
   function stepDone() {
     const m = scene.map;
@@ -723,6 +868,7 @@
         cat.py = (c.fy + (c.ty - c.fy) * k) * T;
       }
       if (k >= 1) {
+        stepFx(player, mv.fx, mv.fy, player.dir);
         player.x = mv.tx;
         player.y = mv.ty;
         player.step ^= 1;
@@ -776,6 +922,7 @@
         n.px = (n.moving.fx + (n.moving.tx - n.moving.fx) * k) * T;
         n.py = (n.moving.fy + (n.moving.ty - n.moving.fy) * k) * T;
         if (k >= 1) {
+          stepFx(n, n.moving.fx, n.moving.fy, n.dir);
           n.x = n.moving.tx;
           n.y = n.moving.ty;
           n.moving = null;
@@ -874,7 +1021,8 @@
     const sp = (text) => ({ name: state.rival, sprite: "rival", text });
     let lines;
     if (!state.intro) lines = ["{P}! The Professor’s handing out partners today. His lab’s right behind me. Don’t be slow!"];
-    else if (c[5]) lines = ["Thanks for getting me out of that tower. I owe you one.", "…Don’t tell anyone. Especially Newton."];
+    else if (c[5] && scene.map.id === 3) lines = c[7] ? ["Two bits in one qubit. I tried it with three. Didn’t work.", "Race you down the mountain? …Newton says no."] : ["Brr! Coherence Peaks. Two more labs up here, and Bennett says nobody’s beaten both.", "I’m going to build snow-qubits. They’re very coherent. Very cold."];
+    else if (c[5]) lines = ["Thanks for getting me out of that tower. I owe you one.", "I heard the snow’s melted on the road east of Amplitude Grove. New labs up in the mountains!"];
     else if (scene.map.id === 0) lines = ["An orange cat? Ha! Mine’s an X gate. Faster, too.", "Tip: in the labs, watch the arrow before you RUN. It tells you what you’ll measure."];
     else if (scene.map.id === 1) lines = ["Einstein made me build an entangled pair. Took me three tries.", "Try the twin lighthouses by the beach. Same idea, bigger lights!"];
     else lines = ["Something’s weird about that tower. I’m going to sneak in and look.", "What could possibly go wrong?"];
@@ -910,6 +1058,10 @@
       openLab(-1);
       return;
     }
+    if (state.completed[5] && !state.completed[7]) {
+      await say([sp("Splendid work with Eve, {P}. But the road east of Amplitude Grove is clear now."), sp("Landauer and Bennett run labs up in Coherence Peaks. Reversibility and superdense coding. Go on, it’s cold enough for qubits!")]);
+      return;
+    }
     if (state.completed[5]) {
       await say([sp("Six ideas, {P}: measurement, superposition, entanglement, phase, search and secret keys."), sp("Real researchers use those every day. The Playground terminal is always open for you.")]);
       const r = await choose([sp("Would you like to see your recap again?")], ["Show recap", "Not now"]);
@@ -942,13 +1094,15 @@
     3: ["Hey, {P}! Wanna see a magic trick that’s actually physics?", "It’s all about waves. Grab Newton, let’s go."],
     4: ["Welcome to my observatory. I search for things.", "One of these four chests holds a prize. Let’s find it without opening every one."],
     5: ["Well, well. A researcher and an orange cat.", "Your friend {R} is my guest. Prove I’m listening, and maybe I’ll let them go."],
+    6: ["Ah, the one who unplugged Eve! Come in from the cold, {P}.", "Up here we study a simple question: can a computation be run backwards? Let’s find out."],
+    7: ["Welcome, {P}! I helped invent BB84, and a few other tricks with entangled pairs.", "Here’s my favourite: sending two bits with one qubit. Alice and Bob do it daily."],
   };
   async function mentorTalk(n) {
     const i = n.lab;
     const sp = (text) => ({ name: n.name, sprite: n.sprite, text: fill(text) });
     if (!state.intro) return say([sp("Oh! You’ll need a partner first. Prof. Schrödinger is waiting for you.")]);
     if (i > 0 && !state.completed[i - 1]) {
-      const need = BADGES[i - 1];
+      const need = BONUS[i - 1] || BADGES[i - 1];
       return say([sp("Not so fast! Come back once you’ve earned the " + need + " Badge.")]);
     }
     if (state.completed[i]) {
@@ -992,9 +1146,12 @@
     const [t, text] = World.facts[q.id];
     sfx("collect");
     toast("✦ Quantum fact: " + t);
-    say([{ name: "Quanta found!", sprite: "orb", text: t + ". " + text }, { name: "", text: "Saved to your Quantum Dex (" + state.quanta.length + "/9 facts)." }]);
+    burst(q.x * T + 8, q.y * T + 6, ["#b59af0", "#e6fbff", "#7ef3ff"], 18);
+    say([{ name: "Quanta found!", sprite: "orb", text: t + ". " + text }, { name: "", text: "Saved to your Quantum Dex (" + state.quanta.length + "/" + FACTS + " facts)." }]);
     save(true);
   }
+
+  const FACTS = Object.keys(World.facts).length;
 
   /* ================= Labs ================= */
   function openLab(kind, opt = {}) {
@@ -1034,7 +1191,7 @@
     $("lab").hidden = true;
     document.body.classList.remove("in-lab");
     mode = "world";
-    music(scene.kind === "room" ? "lab" : "town");
+    music(trackFor());
     canvas.focus({ preventScroll: true });
   }
   function openPlayground() {
@@ -1068,6 +1225,15 @@
     save(true);
     updateHUD();
     if (!firstTime) return;
+    celebrate();
+    if (k > 5) {
+      toast("★ " + BONUS[k] + " Badge! (Bonus)");
+      const lines = [{ name: "", text: "You received the " + BONUS[k] + " Badge! It shines like fresh snow." }];
+      if (k === 6) lines.push({ name: "", text: "One more lab up here: Bennett’s Dense Code Lab, across the road." });
+      else lines.push({ name: "", text: "Every lab in the land is complete. Newton is extremely impressed, and asleep." }, { name: "", text: "Prof. Schrödinger would love to show you your recap. Or keep exploring: there are " + FACTS + " quantum facts to find." });
+      await say(lines);
+      return;
+    }
     if (k < 5) {
       const g = UNLOCK_GATE[k];
       toast("★ " + BADGES[k] + " Badge! New move: " + Labs.GATES[g].move + (k === 4 ? " & Mirror" : ""));
@@ -1096,6 +1262,7 @@
       { name: state.rival, sprite: "rival", text: "Fine. You were better. Slightly." },
       { name: "Richard Feynman", sprite: "feynman", text: "And you had fun. That’s more than half of it!" },
       { name: "Newton", sprite: "cat", text: "Newton climbs onto your shoulder, yawns… and falls asleep. Very classically." },
+      { name: "", text: "With Eve’s relay switched off, the snow on Route 3 has cleared. A road now leads east from Amplitude Grove to Coherence Peaks!" },
     ]);
     save(true);
     openRecap();
@@ -1233,7 +1400,7 @@
     if (!state.intro) return { title: "Meet the Professor", text: "Visit Schrödinger’s Lab, north of your cottage.", map: 0, building: "professor", npc: "professor" };
     const i = state.completed.indexOf(false);
     if (i < 0) return { title: "Free play", text: "Collect every quantum fact and try the Playground.", map: null };
-    const titles = ["Visit Planck’s Bit Lab", "Visit Heisenberg’s Wave Lab", "Go to Einstein’s Link Lab", "Visit Feynman’s Phase Institute", "Find Grover’s Observatory", "Infiltrate the Secret Tower"];
+    const titles = ["Visit Planck’s Bit Lab", "Visit Heisenberg’s Wave Lab", "Go to Einstein’s Link Lab", "Visit Feynman’s Phase Institute", "Find Grover’s Observatory", "Infiltrate the Secret Tower", "Climb to Coherence Peaks", "Visit Bennett’s Dense Code Lab"];
     const texts = [
       "Learn what measuring a qubit really means.",
       "Discover superposition with the H gate.",
@@ -1241,6 +1408,8 @@
       "Make waves cancel with a single twist.",
       "Head east to Amplitude Grove. Find the hidden prize.",
       "Show five badges to the guard. Catch Eve listening.",
+      "Bonus chapter: find Landauer’s Reverse Lab, east of Amplitude Grove. Learn to undo a circuit.",
+      "Send two bits with a single qubit.",
     ];
     const h = LAB_HOME[i];
     return { title: titles[i], text: texts[i], map: h.map, building: h.building, npc: h.mentor };
@@ -1269,17 +1438,20 @@
     $("quest-title").textContent = q.title;
     $("quest-text").textContent = q.text;
     const box = $("badges");
+    const list = BADGES.map((b, i) => [b, i, i]);
+    if (state.completed[5]) list.push([BONUS[6], 5, 6], [BONUS[7], 6, 7]);
     box.replaceChildren(
-      ...BADGES.map((b, i) => {
+      ...list.map(([b, icon, k]) => {
         const c = document.createElement("canvas");
         c.width = c.height = 16;
-        c.className = "px";
-        c.getContext("2d").drawImage(Art.badgeIcon(i, state.completed[i]), 0, 0);
-        c.title = b + " Badge" + (state.completed[i] ? "" : " (not yet earned)");
+        c.className = "px" + (k > 5 ? " bonus" : "") + (state.completed[k] ? " got" : "");
+        c.getContext("2d").drawImage(Art.badgeIcon(icon, state.completed[k]), 0, 0);
+        c.title = b + " Badge" + (k > 5 ? " (bonus)" : "") + (state.completed[k] ? "" : " (not yet earned)");
         return c;
       }),
     );
-    $("badge-n").textContent = badgeCount() + "/5";
+    const bonus = (state.completed[6] ? 1 : 0) + (state.completed[7] ? 1 : 0);
+    $("badge-n").textContent = badgeCount() + "/5" + (state.completed[5] ? " +" + bonus : "");
   }
   function updateArrow() {
     const p = questPoint();
@@ -1463,10 +1635,10 @@
   /* ---- Quantum Dex ---- */
   function openDex() {
     openPanel("Quantum Dex", (body) => {
-      tabs(body, ["Discoveries", "Facts " + state.quanta.length + "/9", "Field notes"], (i, v) => {
+      tabs(body, ["Discoveries", "Facts " + state.quanta.length + "/" + FACTS, "Field notes"], (i, v) => {
         if (i === 0) {
           const grid = h("div", "dex-grid");
-          const list = [-1, 0, 1, 2, 3, 4, 5];
+          const list = [-1, 0, 1, 2, 3, 4, 5, 6, 7];
           for (const k of list) {
             const d = Labs.defs[k];
             const done = k === -1 ? state.intro : state.completed[k];
@@ -1476,13 +1648,13 @@
             const check = k >= 0 && state.answers[k] !== null ? (state.answers[k] ? '<span class="ok">✓ check</span>' : '<span class="meh">reviewed</span>') : "";
             card.innerHTML = done
               ? "<header><b>#" + num + " " + d.concept + "</b>" + check + "</header><p>" + d.takeaway + "</p><footer>" + d.title + " · " + d.mentorName + "</footer>"
-              : "<header><b>#" + num + " ???</b></header><p>Undiscovered. " + (k >= 0 ? "Earn it at " + d.title + "." : "") + "</p>";
+              : "<header><b>#" + num + " ???</b></header><p>Undiscovered. " + (k > 5 && !state.completed[5] ? "A bonus chapter, hidden beyond Amplitude Grove." : k >= 0 ? "Earn it at " + d.title + "." : "") + "</p>";
             grid.append(card);
           }
           v.append(grid);
         } else if (i === 1) {
           const grid = h("div", "dex-grid facts");
-          const where = { q1: 0, q2: 0, q3: 0, q4: 1, q5: 1, q6: 1, q7: 2, q8: 2, q9: 2 };
+          const where = { q1: 0, q2: 0, q3: 0, q4: 1, q5: 1, q6: 1, q7: 2, q8: 2, q9: 2, q10: 3, q11: 3, q12: 3 };
           for (const id of Object.keys(World.facts)) {
             const got = state.quanta.includes(id);
             const [t, text] = World.facts[id];
@@ -1496,11 +1668,11 @@
             h(
               "div",
               "notes",
-              stat("Badges", badgeCount() + " / 5") +
+              stat("Badges", badgeCount() + " / 5" + (state.completed[6] || state.completed[7] ? " <small>+ " + (state.completed[6] + state.completed[7]) + " bonus</small>" : "")) +
                 stat("Field checks right (first try)", right + " / " + asked) +
                 stat("Fireflies observed", state.fireflies + " <small>each one collapsed to 0 or 1 when you looked</small>") +
                 stat("Twin-light tests", state.lampMatch + " / " + state.lampTries + " matched <small>entangled-style correlation, no message sent</small>") +
-                stat("Quantum facts", state.quanta.length + " / 9") +
+                stat("Quantum facts", state.quanta.length + " / " + FACTS) +
                 stat("Gates learned", (unlockedGates().map((g) => Labs.GATES[g].sym).join(" ") || "none yet")),
             ),
           );
@@ -1722,11 +1894,11 @@
   function openMap() {
     openPanel("Town Map", (body) => {
       const names = towns.map((t) => t.name);
-      const unlocked = [true, state.completed[1], state.completed[3]];
+      const unlocked = [true, state.completed[1], state.completed[3], state.completed[5]];
       const map = h("div", "townmap");
-      map.innerHTML = '<div class="route r1' + (unlocked[1] ? " open" : "") + '"></div><div class="route r2' + (unlocked[2] ? " open" : "") + '"></div>';
+      map.innerHTML = [1, 2, 3].map((i) => '<div class="route r' + i + (unlocked[i] ? " open" : "") + '"></div>').join("");
       names.forEach((n, i) => {
-        const b = h("button", "town t" + i + (scene.town === i ? " here" : "") + (unlocked[i] ? "" : " locked"), '<span class="dot"></span><b>' + n + "</b><small>" + (unlocked[i] ? towns[i].tagline : "Locked: earn the " + BADGES[i === 1 ? 1 : 3] + " Badge") + "</small>");
+        const b = h("button", "town t" + i + (scene.town === i ? " here" : "") + (unlocked[i] ? "" : " locked"), '<span class="dot"></span><b>' + n + "</b><small>" + (unlocked[i] ? towns[i].tagline : i === 3 ? "Locked: stop Team Eve" : "Locked: earn the " + BADGES[i === 1 ? 1 : 3] + " Badge") + "</small>");
         b.type = "button";
         b.disabled = !unlocked[i];
         b.addEventListener("click", async () => {
@@ -1791,7 +1963,7 @@
           try {
             const s = JSON.parse(await inp.files[0].text());
             if (!validSave(s)) throw Error();
-            state = { ...defaults(), ...s };
+            state = migrate(s);
             closePanel(true);
             resume();
             toast("Save imported.");
@@ -1838,9 +2010,10 @@
       "Your discoveries",
       (body) => {
         const right = state.answers.filter((a) => a === true).length;
-        const top = h("div", "recap-top", "<b>" + esc(state.player) + " & Newton</b><span>Field checks right on the first try: <strong>" + right + " / 6</strong></span><span>Facts found: <strong>" + state.quanta.length + " / 9</strong></span>");
+        const shown = [0, 1, 2, 3, 4, 5].concat(state.completed[6] ? [6] : [], state.completed[7] ? [7] : []);
+        const top = h("div", "recap-top", "<b>" + esc(state.player) + " & Newton</b><span>Field checks right on the first try: <strong>" + right + " / " + shown.length + "</strong></span><span>Facts found: <strong>" + state.quanta.length + " / " + FACTS + "</strong></span>");
         const grid = h("div", "dex-grid recap");
-        for (let k = 0; k < 6; k++) {
+        for (const k of shown) {
           const d = Labs.defs[k];
           grid.append(h("article", "dex-card", "<header><b>" + d.concept + "</b>" + (state.answers[k] ? '<span class="ok">✓</span>' : "") + "</header><p>" + d.takeaway + "</p>"));
         }
@@ -1878,7 +2051,7 @@
     const f = Math.floor(clock * 2.2) % 4;
     ctx.imageSmoothingEnabled = false;
     if (m.kind === "town") {
-      ctx.fillStyle = Art.C.grass;
+      ctx.fillStyle = m.snow ? Art.C.snow : Art.C.grass;
       ctx.fillRect(0, 0, view.w, view.h);
     } else {
       ctx.fillStyle = "#14101c";
@@ -1896,16 +2069,17 @@
         for (let x = x0; x < cam.x / T + view.w / T + 2; x += 2) {
           if (x >= 0 && y >= 0 && x < m.w && y < m.h) continue;
           if (m.exits.some((e) => e.y.includes(y) && ((e.side === "east" && x >= m.w) || (e.side === "west" && x < 0)))) {
-            ctx.drawImage(Art.pathTile(5, 1), x * T, y * T);
-            ctx.drawImage(Art.pathTile(5, 2), (x + 1) * T, y * T);
-            ctx.drawImage(Art.pathTile(5, 1), x * T, (y + 1) * T);
-            ctx.drawImage(Art.pathTile(5, 2), (x + 1) * T, (y + 1) * T);
+            ctx.drawImage(roadTile(m, 1, 1), x * T, y * T);
+            ctx.drawImage(roadTile(m, 1, 2), (x + 1) * T, y * T);
+            ctx.drawImage(roadTile(m, 4, 1), x * T, (y + 1) * T);
+            ctx.drawImage(roadTile(m, 4, 2), (x + 1) * T, (y + 1) * T);
             continue;
           }
-          objs.push({ y: y * T + 32, draw: () => ctx.drawImage(Art.tree(m.id === 0 ? 0 : 1), x * T, y * T - 8) });
+          objs.push({ y: y * T + 32, draw: () => ctx.drawImage(Art.tree(m.treeKind ?? (m.id === 0 ? 0 : 1)), x * T, y * T - 8) });
         }
     }
     drawRipples(m);
+    drawPrints();
     for (const t of m.trees) objs.push({ y: t.y * T + 32, draw: () => ctx.drawImage(Art.tree(t.kind || (m.id === 2 ? 1 : 0)), t.x * T, t.y * T - 8) });
     for (const b of m.buildings) {
       const img = Art.building(b.type, b.w, b.h, b.accent, b.emblem);
@@ -1928,6 +2102,8 @@
     if (started) tallGrassOver(player);
     for (const n of npcs) tallGrassOver(n);
     drawFlies();
+    drawParts();
+    drawNotices();
     if (clickMark && clickMark.t > 0) {
       ctx.strokeStyle = "rgba(255,255,255," + Math.min(1, clickMark.t * 2) + ")";
       ctx.strokeRect(clickMark.x * T + 2.5, clickMark.y * T + 2.5, 11, 11);
@@ -1943,6 +2119,181 @@
       ctx.fillRect(0, 0, view.w, view.h);
     }
     drawGlows();
+    drawClouds(m);
+    drawWeather(m);
+  }
+
+  /* ================= Effects: weather, clouds, footprints, particles, reactions ================= */
+  const fx = { parts: [], prints: [], weather: [], clouds: [], notice: new Map(), seen: new Set() };
+  const WEATHER = { 0: "petals", 1: "glints", 2: "spores", 3: "snow" };
+  function resetFx(m) {
+    fx.parts = [];
+    fx.prints = [];
+    fx.notice.clear();
+    fx.seen.clear();
+    fx.weather = [];
+    fx.clouds = [];
+    if (m.kind !== "town") {
+      /* Dust motes drifting through the light from the windows. */
+      if (m.floor !== "dark") for (let i = 0; i < 10; i++) fx.weather.push({ x: Math.random() * view.w, y: Math.random() * view.h, ph: Math.random() * 6.28, kind: "mote" });
+      return;
+    }
+    const kind = m.weather || WEATHER[m.id];
+    const count = { petals: 18, glints: 14, spores: 22, snow: 70 }[kind] || 0;
+    for (let i = 0; i < count; i++) fx.weather.push({ x: Math.random() * view.w, y: Math.random() * view.h, ph: Math.random() * 6.28, z: 0.5 + Math.random(), kind });
+    if (!m.snow) for (let i = 0; i < 3; i++) fx.clouds.push({ x: Math.random() * m.w * T, y: Math.random() * m.h * T, r: 50 + Math.random() * 40, sp: 4 + Math.random() * 4 });
+  }
+  function burst(x, y, colors, n = 24, power = 1) {
+    if (state.reducedMotion) n = Math.min(n, 6);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2,
+        v = (20 + Math.random() * 50) * power;
+      fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40 * power, g: 120, life: 0.8 + Math.random() * 0.7, t: 0, c: colors[i % colors.length], sz: Math.random() < 0.3 ? 2 : 1, spin: Math.random() < 0.5 });
+    }
+  }
+  function celebrate() {
+    sfx("fanfare");
+    burst(player.px + 8, player.py - 4, ["#f7d23f", "#f07a3a", "#38a3e6", "#9b6be0", "#5ad88a", "#ffffff"], 60, 1.4);
+  }
+  /* Called when someone finishes a step: snow keeps footprints, roads and sand kick up dust. */
+  function stepFx(ent, fx0, fy0, dir) {
+    const t = gAt(scene.map, fx0, fy0);
+    if (t === "n" || t === "S") {
+      fx.prints.push({ x: fx0 * T, y: fy0 * T, dir, t: t === "n" ? 9 : 4, side: (ent.step || 0) & 1, snow: t === "n" });
+      if (fx.prints.length > 60) fx.prints.shift();
+    }
+    if (state.reducedMotion) return;
+    const dust = t === "p" ? (scene.map.snow ? "#f4f9ff" : "#d9b98a") : t === "S" ? "#f2e2ac" : t === "n" ? "#ffffff" : t === "k" ? "#e6fbff" : null;
+    if (!dust) return;
+    for (let i = 0; i < (t === "n" ? 3 : 2); i++)
+      fx.parts.push({ x: ent.px + 4 + Math.random() * 8, y: ent.py + 14, vx: (Math.random() - 0.5) * 14, vy: -6 - Math.random() * 8, g: 10, life: 0.45, t: 0, c: dust, sz: 1 });
+  }
+  function updateFx(dt) {
+    for (const p of fx.parts) {
+      p.t += dt;
+      p.vy += p.g * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    fx.parts = fx.parts.filter((p) => p.t < p.life);
+    for (const pr of fx.prints) pr.t -= dt;
+    fx.prints = fx.prints.filter((pr) => pr.t > 0);
+    for (const [id, t] of fx.notice) fx.notice.set(id, t - dt);
+    /* Townsfolk turn and react the first time you come close. */
+    if (mode === "world" && started)
+      for (const n of npcs) {
+        if (fx.seen.has(n.id) || n.moving) continue;
+        if (Math.abs(n.x - player.x) + Math.abs(n.y - player.y) <= 2) {
+          fx.seen.add(n.id);
+          fx.notice.set(n.id, 0.9);
+          const dx = player.x - n.x,
+            dy = player.y - n.y;
+          n.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+          if (n.wander) n.wait = Math.max(n.wait, 2.5);
+          sfx("notice");
+        }
+      }
+    const m = scene.map;
+    for (const c of fx.clouds) {
+      c.x += c.sp * dt;
+      if (c.x - c.r > m.w * T) (c.x = -c.r), (c.y = Math.random() * m.h * T);
+    }
+    for (const w of fx.weather) {
+      w.ph += dt;
+      if (w.kind === "snow") (w.y += (14 + 16 * w.z) * dt), (w.x += Math.sin(w.ph * 1.3) * 10 * dt - 4 * dt);
+      else if (w.kind === "petals") (w.y += 9 * w.z * dt), (w.x += (12 + Math.sin(w.ph) * 10) * dt);
+      else if (w.kind === "spores") (w.y -= 5 * w.z * dt), (w.x += Math.sin(w.ph * 0.8) * 6 * dt);
+      else if (w.kind === "glints") w.x += 3 * dt;
+      else if (w.kind === "mote") (w.y += Math.sin(w.ph * 0.5) * 2 * dt), (w.x += Math.cos(w.ph * 0.3) * 2 * dt);
+      if (w.y > view.h + 4) (w.y = -4), (w.x = Math.random() * view.w);
+      if (w.y < -4) (w.y = view.h + 4), (w.x = Math.random() * view.w);
+      if (w.x > view.w + 4) w.x = -4;
+      if (w.x < -4) w.x = view.w + 4;
+    }
+  }
+  function drawPrints() {
+    for (const pr of fx.prints) {
+      const a = Math.min(1, pr.t / 2) * (pr.snow ? 0.55 : 0.35);
+      ctx.fillStyle = pr.snow ? "rgba(140,170,205," + a.toFixed(2) + ")" : "rgba(170,140,80," + a.toFixed(2) + ")";
+      const vert = pr.dir === "up" || pr.dir === "down";
+      const o = pr.side ? 2 : -2;
+      if (vert) ctx.fillRect(pr.x + 7 + o, pr.y + 6, 2, 3), ctx.fillRect(pr.x + 7 - o, pr.y + 11, 2, 3);
+      else ctx.fillRect(pr.x + 5, pr.y + 10 + (o > 0 ? 1 : 0), 3, 2), ctx.fillRect(pr.x + 10, pr.y + 12 - (o > 0 ? 1 : 0), 3, 2);
+    }
+  }
+  function drawParts() {
+    for (const p of fx.parts) {
+      const k = 1 - p.t / p.life;
+      ctx.globalAlpha = Math.min(1, k * 1.5);
+      ctx.fillStyle = p.c;
+      const w = p.spin && Math.floor(p.t * 12) % 2 ? 1 : p.sz;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), w + (p.sz > 1 ? 1 : 0), p.sz);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawNotices() {
+    for (const n of npcs) {
+      const t = fx.notice.get(n.id);
+      if (!(t > 0)) continue;
+      const k = 0.9 - t;
+      const pop = k < 0.12 ? Math.round(k * 40) - 4 : 0;
+      const x = Math.round(n.px) + 5,
+        y = Math.round(n.py) - 22 + pop;
+      ctx.fillStyle = "#2a2433";
+      ctx.fillRect(x - 1, y - 1, 8, 11);
+      ctx.fillStyle = "#f7d23f";
+      ctx.fillRect(x, y, 6, 9);
+      ctx.fillStyle = "#2a2433";
+      ctx.fillRect(x + 2, y + 1, 2, 4);
+      ctx.fillRect(x + 2, y + 6, 2, 2);
+    }
+  }
+  function drawClouds(m) {
+    if (!fx.clouds.length) return;
+    for (const c of fx.clouds) {
+      const x = c.x - cam.x,
+        y = c.y - cam.y;
+      if (x < -c.r * 2 || x > view.w + c.r * 2 || y < -c.r || y > view.h + c.r) continue;
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, c.r);
+      gr.addColorStop(0, "rgba(20,30,60,0.11)");
+      gr.addColorStop(0.7, "rgba(20,30,60,0.06)");
+      gr.addColorStop(1, "rgba(20,30,60,0)");
+      ctx.fillStyle = gr;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1.6, 0.8);
+      ctx.translate(-x, -y);
+      ctx.fillRect(x - c.r, y - c.r, c.r * 2, c.r * 2);
+      ctx.restore();
+    }
+  }
+  function drawWeather(m) {
+    if (!fx.weather.length || (state.reducedMotion && m.weather !== "snow")) return;
+    for (const w of fx.weather) {
+      const x = Math.round(w.x),
+        y = Math.round(w.y);
+      if (w.kind === "snow") {
+        ctx.fillStyle = w.z > 1.1 ? "#ffffff" : "rgba(255,255,255,0.75)";
+        ctx.fillRect(x, y, w.z > 1.2 ? 2 : 1, w.z > 1.2 ? 2 : 1);
+      } else if (w.kind === "petals") {
+        ctx.fillStyle = Math.sin(w.ph * 3) > 0 ? "#f7a8c4" : "#fcd3e1";
+        ctx.fillRect(x, y, Math.sin(w.ph * 3) > 0 ? 2 : 1, 1);
+      } else if (w.kind === "spores") {
+        const a = 0.35 + 0.35 * Math.sin(w.ph * 2);
+        ctx.fillStyle = "rgba(196,170,255," + a.toFixed(2) + ")";
+        ctx.fillRect(x, y, 1, 1);
+      } else if (w.kind === "glints") {
+        const a = Math.max(0, Math.sin(w.ph * 1.7));
+        if (a > 0.6) {
+          ctx.fillStyle = "rgba(255,250,220," + ((a - 0.6) * 2).toFixed(2) + ")";
+          ctx.fillRect(x, y, 1, 1);
+          if (a > 0.9) ctx.fillRect(x - 1, y, 3, 1), ctx.fillRect(x, y - 1, 1, 3);
+        }
+      } else if (w.kind === "mote") {
+        ctx.fillStyle = "rgba(255,246,214," + (0.25 + 0.25 * Math.sin(w.ph)).toFixed(2) + ")";
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
   }
   function drawBuilding(b, img) {
     ctx.drawImage(img, b.x * T, b.y * T - 8);
@@ -1952,7 +2303,7 @@
     }
     if (scene.map.kind === "town") {
       const q = quest();
-      if (q.map === scene.map.id && q.building === b.id && !state.completed[5]) {
+      if (q.map === scene.map.id && q.building === b.id) {
         const y = b.y * T - 18 + Math.round(Math.sin(clock * 4) * 2);
         const x = b.door.x * T + 4;
         ctx.fillStyle = "#2a2433";
@@ -1979,7 +2330,13 @@
     ctx.fillStyle = "rgba(20,30,20,0.25)";
     ctx.fillRect(x + 3, y + 24, 10, 2);
     ctx.fillRect(x + 4, y + 23, 8, 4);
-    ctx.drawImage(img, x, y - (mv && frame ? 1 : 0));
+    /* Idle: the upper body dips a pixel now and then, staggered per person, so crowds don’t breathe in unison. */
+    const seed = ((ent.id || "player").length * 7 + (ent.home ? ent.home.x * 3 + ent.home.y : 0)) % 10;
+    const breathe = !mv && !state.reducedMotion && (clock * 1.3 + seed / 10) % 2 > 1.4;
+    if (breathe) {
+      ctx.drawImage(img, 0, 0, 16, 14, x, y + 1, 16, 14);
+      ctx.drawImage(img, 0, 14, 16, 12, x, y + 14, 16, 12);
+    } else ctx.drawImage(img, x, y - (mv && frame ? 1 : 0));
   }
   function drawCatSprite() {
     const set = Art.cat();
@@ -2236,9 +2593,11 @@
       /* A still backdrop centred on the plaza: panning in whole game pixels judders at high zoom. */
       player.px = 14 * T - 8;
       player.py = 11 * T;
+      updateFx(dt);
     } else if (mode !== "lab") {
       updateMovers(dt);
       updateFlies(dt);
+      updateFx(dt);
       typeTick(dt);
       stillTime += dt;
       autosave += dt;

@@ -64,6 +64,14 @@ npm run dev        # http://localhost:4173
 | Phase Institute | Richard Feynman | Phase and interference | Turn H→H (reads 0) into H→Z→H (reads 1) |
 | Observatory | Lov Grover | Grover search | Mark + Mirror finds a random hidden chest at 100% |
 | Secret Tower | Eve | BB84 and no-cloning | Prove someone is listening from the error rate |
+| Reverse Lab ★ | Rolf Landauer | Reversibility | Untangle a Bell pair by running its gates backwards |
+| Dense Code Lab ★ | Charles Bennett | Superdense coding | Send two bits (11, then 01) with a single qubit |
+
+★ **Bonus chapter: Coherence Peaks.** Stopping Eve clears the snow on Route 3, opening a fourth, snowy town east of Amplitude Grove with two more labs, two bonus badges, Alice and Bob, Stephen Wiesner, a skater who explains tunnelling, a ranger who explains error correction, and a hiker who knows about the quantum Zeno effect.
+
+<p align="center">
+  <img src="docs/screenshots/coherence-peaks.jpg" width="80%" alt="Coherence Peaks: a snowy town with a frozen lake, pines and a snowman" />
+</p>
 
 Each lab runs **Learn → Experiment → Check**. The Learn step demonstrates the idea on the same live visualiser the player then uses, and every challenge ends with a one-tap question whose first answer is recorded for the final recap.
 
@@ -72,7 +80,9 @@ The world teaches too:
 - **Superposition fireflies** shimmer between blue and orange, and collapse to 0 or 1 when you walk up to them.
 - **Twin lamps and lighthouses** always match, but nobody chooses the colour, so no message is sent.
 - **Ripple ponds** show bright and still stripes where two waves add and cancel.
-- **Nine quanta** hidden around the map unlock Quantum Dex fact cards.
+- **Twelve quanta** hidden around the map unlock Quantum Dex fact cards.
+- **Living towns:** drifting cloud shadows, falling petals, sea glints, glowing spores and snowfall; footprints in snow and sand; townsfolk breathe, turn to look at you and react with a "!" when you walk up; confetti and a fanfare for every badge.
+- **Music** crossfades between areas. Coherence Peaks has its own theme, composed in code and played by a small Web Audio sequencer.
 - **Townsfolk** including Bloch, Dirac, Bell, Shor and Mr. Bertlmann (and his famous socks) each explain one concept.
 
 The menu adds a **Quantum Dex**, a **Gate Guide**, a free two-qubit **Playground**, a **How to Play** manual, a **Town Map** with fast travel, and accessibility **Options** (text speed, large text, reduced motion, save export).
@@ -104,7 +114,7 @@ See [docs/QUANTUM-ACCURACY.md](docs/QUANTUM-ACCURACY.md) for every claim and its
 npm test
 ```
 
-25 tests check the simulator against textbook results, confirm each lab's intended solution reaches its goal (and decoy circuits don't), run Grover for all four hidden chests, verify every door, character and collectable is reachable on foot, and confirm the build is fully self-contained. The backend has its own Qiskit tests (`backend/test_backend.py`).
+28 tests check the simulator against textbook results, confirm each lab's intended solution reaches its goal (and decoy circuits don't), run Grover for all four hidden chests, decode all four superdense-coding messages, verify every door, character and collectable is reachable on foot, and confirm the build is fully self-contained. The backend has its own Qiskit tests (`backend/test_backend.py`).
 
 ## Deploy
 
