@@ -1,8 +1,5 @@
 node_modules/
 .vercel/
-__pycache__/
-.venv/
-*.pyc
 .env*
 !.env.example
 test-results/

@@ -4,7 +4,7 @@ The newly authored game logic, styles, HTML, test code, and build utilities in t
 
 All world, character, building and lab-equipment pixel art in `src/art.js` is original and drawn in code, so it is covered by the MIT terms too. No Pokémon/FireRed artwork, ROM data or decompiled assets are included.
 
-This does **not** relicense the supplied material in `assets/provided/` (Newton sprites, character sheet, music) or the fonts in `assets/fonts/`. The fonts are Pixelify Sans, Press Start 2P and Jersey 10 (digits subset), all under the SIL Open Font License 1.1. The supplied art and music remain subject to their owners' rights.
+This does **not** relicense the supplied material in `assets/provided/` (Newton sprites and music) or the fonts in `assets/fonts/`. The fonts are Pixelify Sans, Press Start 2P and Jersey 10 (digits subset), all under the SIL Open Font License 1.1. The supplied art and music remain subject to their owners' rights.
 
 ## MIT terms for newly authored code
 

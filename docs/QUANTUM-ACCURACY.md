@@ -8,8 +8,6 @@ The standalone webpage uses `src/quantum.js`, a classical JavaScript state-vecto
 
 All supported gates have real matrix elements, so real amplitudes are sufficient for the game's circuits. The implementation is intentionally limited to H, X, Z, CNOT, the Grover phase oracle (Mark), and diffusion (Mirror). It is not a general complex-amplitude quantum SDK, and it does not model noise or decoherence. Rounding cleanup below `1e-12` removes numerical residue; sampling uses the browser's ordinary pseudorandom generator and is not suitable for cryptographic keys.
 
-The optional `backend/app.py` supplies `/run` and `/bb84` endpoints using Qiskit AerSimulator. It is a separate local service, with setup instructions in `backend/README.md`; the delivered webpage does not automatically connect to it. The static Vercel site needs no Python service. Aer is also a classical simulator, not a quantum processor. See the official [AerSimulator reference](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html).
-
 ## The six discoveries
 
 | Laboratory | Experiment and computed result | Important interpretation |
@@ -41,8 +39,8 @@ Circuit success is checked against the computed probabilities rather than exact 
 
 ## Design decisions
 
-- The game runs offline from one file instead of depending on a Flask server. The browser computes every playable result; the Qiskit backend is an optional server-based demo path.
-- The world has three towns, five badge laboratories and a final tower.
+- The game runs offline from one file, with no server. The browser computes every playable result.
+- The world has four towns, five badge laboratories, a final tower and two bonus laboratories.
 - BB84 uses 400 transmissions for a stable comparison; the API and tests also support 200.
 - Quantum wording is qualified where needed: wrong-basis disturbance, no faster-than-light signalling, arbitrary-state no-cloning, finite-sample variation, and Grover's query-model limitation.
 - The game makes no claim of running on quantum hardware, guaranteed judging scores, or proven educational effectiveness.
@@ -52,9 +50,8 @@ Circuit success is checked against the computed probabilities rather than exact 
 Verified on 30 October 2026:
 
 - `node --test tests/quantum.test.cjs`: **13 passing tests** under Node.js 22.21.0. Coverage includes deterministic X, H probabilities and sampling variation, H–H and H–Z–H, Bell correlations, bit ordering, reversed CNOT control, all four Grover marks, input rejection, both BB84 modes, fixed lenses, and empty sifted samples.
-- `backend/.venv/Scripts/python.exe -m unittest -v test_backend.py` from `backend`: **6 passing tests** under Python 3.12.2, Flask 3.1.3, Qiskit 2.6.1, and Qiskit Aer 0.17.2. These execute actual Aer circuits for the taught gates, all four Grover targets, BB84, and HTTP validation.
 
-The JavaScript tests use seeded randomness for reproducibility. Statistical assertions use broad, meaningful tolerances; neither engine fabricates a desired count. Backend package versions are pinned to the versions tested locally. These checks establish the selected simulation behavior, not the security of a physical quantum network.
+The JavaScript tests use seeded randomness for reproducibility. Statistical assertions use broad, meaningful tolerances; the simulator never fabricates a desired count. These checks establish the selected simulation behavior, not the security of a physical quantum network.
 
 ## The visualiser
 

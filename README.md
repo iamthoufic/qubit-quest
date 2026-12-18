@@ -122,7 +122,6 @@ Every result is computed in the browser by an exact state-vector simulator (`src
 - Gates: H, X, Z, CNOT, a Grover phase oracle and diffusion. All amplitudes are real, so the Bloch view is the X–Z great circle.
 - Bit order matches Qiskit: qubit 0 is the right-hand digit.
 - Grover with four items is presented as a toy case; entanglement never sends messages; BB84 is a noiseless teaching model.
-- An optional **Qiskit Aer backend** (`backend/`) exposes `/run` and `/bb84` with the same gate set, for demos that need a real Qiskit circuit.
 
 See [docs/QUANTUM-ACCURACY.md](docs/QUANTUM-ACCURACY.md) for every claim and its limits.
 
@@ -132,7 +131,7 @@ See [docs/QUANTUM-ACCURACY.md](docs/QUANTUM-ACCURACY.md) for every claim and its
 npm test
 ```
 
-30 tests check the simulator against textbook results, confirm each lab's intended solution reaches its goal (and decoy circuits don't), run Grover for all four hidden chests, decode all four superdense-coding messages, verify every door, character and collectable is reachable on foot, and confirm the download build is fully self-contained and the web build stays small. The backend has its own Qiskit tests (`backend/test_backend.py`).
+30 tests check the simulator against textbook results, confirm each lab's intended solution reaches its goal (and decoy circuits don't), run Grover for all four hidden chests, decode all four superdense-coding messages, verify every door, character and collectable is reachable on foot, and confirm the download build is fully self-contained and the web build stays small.
 
 ## Deploy
 
@@ -155,8 +154,7 @@ src/
   quantum.js           State-vector simulator and BB84 model
 assets/                Fonts, Newton sprites and music
 android/               Android app (WebView shell around dist/)
-backend/               Optional Flask + Qiskit Aer service
-docs/                  Accuracy notes, verification record, screenshots
+docs/                  Accuracy notes and screenshots
 tests/                 Node test suite
 tools/                 Build script, dev server, screenshot generator
 ```
@@ -166,7 +164,7 @@ Built with plain JavaScript, Canvas and CSS. No frameworks and no runtime depend
 ## Team
 
 - **UI design + game inspiration:** Ramakrishna
-- **Quantum concepts + backend:** Thoufic + Claude
+- **Quantum concepts + code:** Thoufic + Claude
 
 ## Credits
 
