@@ -629,25 +629,8 @@ body:not(.playing) .loc-pop {
     filter: drop-shadow(0 0 10px rgba(126, 243, 255, 0.6));
   }
 }
-.title-new {
-  font-family: var(--pixel);
-  font-size: clamp(7px, 1.2vw, 10px);
-  color: var(--ink);
-  background: linear-gradient(90deg, #bfe6f8, #ffffff, #bfe6f8);
-  background-size: 200% 100%;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  padding: 5px 9px;
-  animation: shimmer 2.5s linear infinite;
-}
-@keyframes shimmer {
-  to {
-    background-position: -200% 0;
-  }
-}
 .reduce-motion .logo,
-.reduce-motion .logo-2,
-.reduce-motion .title-new {
+.reduce-motion .logo-2 {
   animation: none;
 }
 .logo-1,

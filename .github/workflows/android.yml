@@ -1,0 +1,70 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "assets/**", "tools/**", "android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build and test the game
+        run: |
+          npm run build
+          npm test
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Signing key (optional)
+        env:
+          KEYSTORE_B64: ${{ secrets.QQ_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "QQ_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build APK
+        env:
+          QQ_KEYSTORE_PASSWORD: ${{ secrets.QQ_KEYSTORE_PASSWORD }}
+          QQ_KEY_ALIAS: ${{ secrets.QQ_KEY_ALIAS }}
+          QQ_KEY_PASSWORD: ${{ secrets.QQ_KEY_PASSWORD }}
+          QQ_VERSION_CODE: ${{ github.run_number }}
+          QQ_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/qubit-quest-1.0.${{ github.run_number }}.apk"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qubit-quest-apk
+          path: out/*.apk
+
+      - name: Publish as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-1.0.${{ github.run_number }}" out/*.apk \
+            --title "Qubit Quest for Android 1.0.${{ github.run_number }}" \
+            --notes "Install the APK on your phone (allow installs from this source when asked). Works fully offline."

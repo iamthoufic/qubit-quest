@@ -154,9 +154,10 @@
       if (a) fadeVol(a, 0, 450, () => a.pause());
     } else GA.stop();
   }
+  let appPaused = false;
   function music(track) {
     if (track !== undefined) musicTrack = track;
-    const want = state.music && started && !document.hidden ? musicTrack : null;
+    const want = state.music && started && !document.hidden && !appPaused ? musicTrack : null;
     const key = want && (state.soundtrack === 1 ? "orig:" + ORIGINAL[want] : want);
     if (key !== playing) {
       stopKey(playing);
@@ -1853,6 +1854,8 @@
       };
       mk("Export save", () => {
         save(true);
+        /* In the Android app there is no download folder: hand the save to the share sheet instead. */
+        if (window.QQAndroid && QQAndroid.shareSave) return QQAndroid.shareSave(JSON.stringify(state));
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
@@ -2493,6 +2496,29 @@
   })();
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", () => music());
+
+  /* ================= Android app hooks ================= */
+  /* Back button: close whatever is open, the same as Escape. At the title screen, leave the app. */
+  window.__qqBack = () => {
+    if (mode === "title") return false;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return true;
+  };
+  /* App sent to the background: save, silence, and stop the audio clock so it costs no battery. */
+  window.__qqPause = () => {
+    appPaused = true;
+    held.clear();
+    padDir = null;
+    if (started) save(true);
+    music();
+    const c = GA.unlock && GA.ctx;
+    if (c && c.state === "running") c.suspend();
+  };
+  window.__qqResume = () => {
+    appPaused = false;
+    last = performance.now();
+    music();
+  };
 
   /* ================= Main loop ================= */
   function frame(ts) {

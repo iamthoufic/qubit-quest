@@ -1,0 +1,57 @@
+plugins {
+    id "com.android.application"
+}
+
+/* Release signing comes from environment variables (set as CI secrets).
+ * Without them the release build is signed with the debug key so it still installs. */
+def ks = System.getenv("QQ_KEYSTORE")
+def hasReleaseKey = ks != null && file(ks).exists()
+
+android {
+    namespace "com.iamthoufic.qubitquest"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.iamthoufic.qubitquest"
+        minSdk 26
+        targetSdk 35
+        versionCode Integer.parseInt(System.getenv("QQ_VERSION_CODE") ?: "1")
+        versionName System.getenv("QQ_VERSION_NAME") ?: "1.0"
+    }
+
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile file(ks)
+                storePassword System.getenv("QQ_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("QQ_KEY_ALIAS")
+                keyPassword System.getenv("QQ_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    /* The game itself: the web build from `npm run build` (dist/index.html + optional MP3s),
+     * packaged inside the APK so it runs fully offline. */
+    sourceSets {
+        main.assets.srcDirs = ["../../dist"]
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        /* MP3s are already compressed; storing them uncompressed lets the WebView stream them. */
+        noCompress += ["mp3"]
+    }
+}

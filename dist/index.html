@@ -643,25 +643,8 @@ body:not(.playing) .loc-pop {
     filter: drop-shadow(0 0 10px rgba(126, 243, 255, 0.6));
   }
 }
-.title-new {
-  font-family: var(--pixel);
-  font-size: clamp(7px, 1.2vw, 10px);
-  color: var(--ink);
-  background: linear-gradient(90deg, #bfe6f8, #ffffff, #bfe6f8);
-  background-size: 200% 100%;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  padding: 5px 9px;
-  animation: shimmer 2.5s linear infinite;
-}
-@keyframes shimmer {
-  to {
-    background-position: -200% 0;
-  }
-}
 .reduce-motion .logo,
-.reduce-motion .logo-2,
-.reduce-motion .title-new {
+.reduce-motion .logo-2 {
   animation: none;
 }
 .logo-1,
@@ -3089,7 +3072,6 @@ body.reduce-motion *::after {
               <span class="logo-1">QUBIT</span><span class="logo-2">QUEST</span>
               <span class="logo-sub">The Newton Chronicles</span>
             </div>
-            <span class="title-new">NEW · Chapter 7 &amp; 8: Coherence Peaks</span>
             <div class="title-hero" aria-hidden="true"><span class="orb"></span><span class="hero-cat"></span></div>
             <div class="title-actions">
               <button id="btn-continue" class="lb primary" type="button" hidden>▶ Continue <small id="continue-info"></small></button>
@@ -5419,7 +5401,7 @@ body.reduce-motion *::after {
     else if (seq.timer) musicBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05);
   }
 
-  global.GameAudio = { sfx, play, stop, setVolume, unlock: ac, songs: Object.keys(SONGS), get playing() { return seq.name; } };
+  global.GameAudio = { sfx, play, stop, setVolume, unlock: ac, songs: Object.keys(SONGS), get playing() { return seq.name; }, get ctx() { return ctx; } };
 })(typeof window !== "undefined" ? window : globalThis);
 
 ;
@@ -7267,9 +7249,10 @@ body.reduce-motion *::after {
       if (a) fadeVol(a, 0, 450, () => a.pause());
     } else GA.stop();
   }
+  let appPaused = false;
   function music(track) {
     if (track !== undefined) musicTrack = track;
-    const want = state.music && started && !document.hidden ? musicTrack : null;
+    const want = state.music && started && !document.hidden && !appPaused ? musicTrack : null;
     const key = want && (state.soundtrack === 1 ? "orig:" + ORIGINAL[want] : want);
     if (key !== playing) {
       stopKey(playing);
@@ -8966,6 +8949,8 @@ body.reduce-motion *::after {
       };
       mk("Export save", () => {
         save(true);
+        /* In the Android app there is no download folder: hand the save to the share sheet instead. */
+        if (window.QQAndroid && QQAndroid.shareSave) return QQAndroid.shareSave(JSON.stringify(state));
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
@@ -9606,6 +9591,29 @@ body.reduce-motion *::after {
   })();
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", () => music());
+
+  /* ================= Android app hooks ================= */
+  /* Back button: close whatever is open, the same as Escape. At the title screen, leave the app. */
+  window.__qqBack = () => {
+    if (mode === "title") return false;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return true;
+  };
+  /* App sent to the background: save, silence, and stop the audio clock so it costs no battery. */
+  window.__qqPause = () => {
+    appPaused = true;
+    held.clear();
+    padDir = null;
+    if (started) save(true);
+    music();
+    const c = GA.unlock && GA.ctx;
+    if (c && c.state === "running") c.suspend();
+  };
+  window.__qqResume = () => {
+    appPaused = false;
+    last = performance.now();
+    music();
+  };
 
   /* ================= Main loop ================= */
   function frame(ts) {

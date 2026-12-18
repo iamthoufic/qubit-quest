@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- sphere ring, drawn in 4-unit "pixels" -->
+    <path android:fillColor="#9BE7FF"
+        android:pathData="M46,30h16v4h6v4h4v6h4v20h-4v6h-4v4h-6v4H46v-4h-6v-4h-4v-6h-4V44h4v-6h4v-4h6z M46,34v4h-6v6h-4v20h4v6h6v4h16v-4h6v-6h4V44h-4v-6h-6v-4z" />
+    <!-- equator -->
+    <path android:fillColor="#5A7BD8"
+        android:pathData="M36,52h36v4H36z" />
+    <!-- state arrow from centre to upper right -->
+    <path android:fillColor="#F6C445"
+        android:pathData="M52,52h4v-4h4v-4h4v-4h-8v-4h12v12h-4v-8h-4v4h-4v4h-4v4h-4z" />
+    <!-- centre dot -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M51,51h6v6h-6z" />
+</vector>

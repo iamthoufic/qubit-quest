@@ -562,5 +562,5 @@
     else if (seq.timer) musicBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05);
   }
 
-  global.GameAudio = { sfx, play, stop, setVolume, unlock: ac, songs: Object.keys(SONGS), get playing() { return seq.name; } };
+  global.GameAudio = { sfx, play, stop, setVolume, unlock: ac, songs: Object.keys(SONGS), get playing() { return seq.name; }, get ctx() { return ctx; } };
 })(typeof window !== "undefined" ? window : globalThis);

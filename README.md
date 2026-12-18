@@ -23,6 +23,23 @@ npm run build
 npm run dev        # http://localhost:4173
 ```
 
+## Android
+
+An Android app lives in `android/`. It is a single small Activity that runs the web build in a full-screen WebView, straight from the APK, so it works **fully offline** with no internet permission at all.
+
+- **Light:** no AndroidX or other libraries; the APK is mostly the game itself (≈0.4 MB) plus the two optional MP3s.
+- **Robust:** saves live in the app's own storage, are written every 30 seconds and whenever the app goes to the background, and are included in Android backup. The game pauses and goes silent when you switch apps, and the app rebuilds itself if Android reclaims the page's memory.
+- **Phone-friendly:** full screen, rotates freely, the Back button closes menus and panels (and leaves from the title screen), and *Export save* opens the share sheet.
+
+Every push to `main` that touches the game builds the APK with GitHub Actions (`.github/workflows/android.yml`) and attaches it to a release named `android-1.0.<run>`. To build it yourself you need JDK 17+, the Android SDK (API 35) and Gradle 8.10:
+
+```sh
+npm run build                       # the app packages dist/
+gradle -p android assembleRelease   # android/app/build/outputs/apk/release/
+```
+
+To sign releases with your own key, add the repository secrets `QQ_KEYSTORE_B64` (the keystore, base64), `QQ_KEYSTORE_PASSWORD`, `QQ_KEY_ALIAS` and `QQ_KEY_PASSWORD`. Without them the APK is signed with a throwaway debug key, which installs fine but cannot update over an APK from a different build.
+
 ## Screenshots
 
 | | |
@@ -137,6 +154,7 @@ src/
   labs.js              Labs, Playground and the qubit visualiser
   quantum.js           State-vector simulator and BB84 model
 assets/                Fonts, Newton sprites and music
+android/               Android app (WebView shell around dist/)
 backend/               Optional Flask + Qiskit Aer service
 docs/                  Accuracy notes, verification record, screenshots
 tests/                 Node test suite
