@@ -90,8 +90,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (state != null) web.restoreState(state);
-        else web.loadUrl(HOME);
+        /* Always start from the game page: progress lives in the save, not in WebView history,
+         * and a failed history restore would otherwise leave a blank screen. */
+        web.loadUrl(HOME);
         immersive();
     }
 
@@ -220,12 +221,6 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) immersive();
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        if (web != null) web.saveState(out);
     }
 
     @Override

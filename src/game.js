@@ -59,14 +59,27 @@
   }
   let state = defaults();
   function validSave(s) {
-    return s && s.v === 2 && Array.isArray(s.completed) && (s.completed.length === 6 || s.completed.length === LABS_TOTAL) && s.scene && typeof s.x === "number";
+    return !!s && typeof s === "object" && s.v === 2 && Array.isArray(s.completed) && (s.completed.length === 6 || s.completed.length === LABS_TOTAL) && validScene(s.scene, s.x, s.y);
   }
   /* Saves from before the Coherence Peaks chapter have six labs: pad them out. */
   function migrate(s) {
-    const out = { ...defaults(), ...s };
-    out.completed = [...s.completed, ...Array(LABS_TOTAL).fill(false)].slice(0, LABS_TOTAL);
-    out.answers = [...(s.answers || []), ...Array(LABS_TOTAL).fill(null)].slice(0, LABS_TOTAL);
+    const d = defaults();
+    const out = { ...d, ...s };
+    /* Saves can come from a file, so repair anything of the wrong type instead of crashing on it. */
+    for (const k in d) if (typeof out[k] !== typeof d[k] || Array.isArray(out[k]) !== Array.isArray(d[k])) out[k] = d[k];
+    const name = (v, dflt) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 12) : dflt);
+    out.player = name(out.player, d.player);
+    out.rival = name(out.rival, d.rival);
+    out.completed = [...s.completed, ...Array(LABS_TOTAL).fill(false)].slice(0, LABS_TOTAL).map(Boolean);
+    out.answers = [...(Array.isArray(s.answers) ? s.answers : []), ...Array(LABS_TOTAL).fill(null)].slice(0, LABS_TOTAL).map((a) => (typeof a === "boolean" ? a : null));
+    out.quanta = out.quanta.filter((q) => typeof q === "string");
     return out;
+  }
+  /* A save must point at a real place, or the game would load into nothing. */
+  function validScene(sc, x, y) {
+    if (!sc || typeof sc !== "object" || !Number.isInteger(x) || !Number.isInteger(y)) return false;
+    const map = sc.kind === "town" ? World.towns[sc.id] : sc.kind === "room" && Object.hasOwn(World.rooms, sc.id) ? World.rooms[sc.id] : null;
+    return !!map && (sc.kind === "town" || World.towns[sc.town || 0] !== undefined) && x >= 0 && y >= 0 && x < map.w && y < map.h;
   }
   function loadSave() {
     try {
@@ -1871,9 +1884,9 @@
           try {
             const s = JSON.parse(await inp.files[0].text());
             if (!validSave(s)) throw Error();
-            state = migrate(s);
             closePanel(true);
-            resume();
+            resume(migrate(s));
+            save(true);
             toast("Save imported.");
           } catch {
             toast("That file isn’t a Qubit Quest save.");
@@ -1912,7 +1925,7 @@
         h(
           "div",
           "credits",
-          "<p><b>Qubit Quest — The Newton Chronicles.</b> A quantum-learning adventure in the spirit of classic handheld RPGs. Built for curious people with no maths required.</p><p><b>Team:</b> UI design &amp; game inspiration by Ramakrishna. Quantum concepts &amp; backend by Thoufic &amp; Claude.</p><p><b>Science:</b> every result is computed in your browser by an exact state-vector simulator with real random sampling (1,024 shots). Nothing is pre-scripted. Qubit 0 is the right-hand digit, as in Qiskit. An optional Qiskit/Aer backend is included in the source.</p><p><b>Art:</b> all world, character and lab pixel art is original and drawn in code. Newton’s large sprite and the music come from the project’s own supplied assets. Fonts: Pixelify Sans, Press Start 2P and Jersey 10 (SIL Open Font License).</p><p><b>Story:</b> physicists appear as friendly, fictionalised mentors; their lines are not real quotes. Newton is a classical cat: no animals are harmed in any thought experiment.</p>",
+          "<p><b>Qubit Quest — The Newton Chronicles.</b> A quantum-learning adventure in the spirit of classic handheld RPGs. Built for curious people with no maths required.</p><p><b>Team:</b> UI design &amp; game inspiration by Ramakrishna. Quantum concepts &amp; backend by Thoufic &amp; Claude.</p><p><b>Science:</b> every result is computed in your browser by an exact state-vector simulator with real random sampling (1,024 shots). Nothing is pre-scripted. Qubit 0 is the right-hand digit, as in Qiskit. An optional Qiskit/Aer backend is included in the source.</p><p><b>Art:</b> all world, character and lab pixel art is original and drawn in code. The default score and sound effects are composed in code. Newton’s large sprite and the original soundtrack come from the project’s own supplied assets. Fonts: Pixelify Sans, Press Start 2P and Jersey 10 (SIL Open Font License).</p><p><b>Story:</b> physicists appear as friendly, fictionalised mentors; their lines are not real quotes. Newton is a classical cat: no animals are harmed in any thought experiment.</p>",
         ),
       );
     });
@@ -2597,8 +2610,8 @@
       save(true);
     });
   }
-  function resume() {
-    const s = loadSave() || state;
+  function resume(imported) {
+    const s = imported || loadSave() || state;
     state = s;
     $("title").hidden = true;
     started = true;
