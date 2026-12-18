@@ -587,7 +587,7 @@
     box.dataset.region = "results";
     const t = target();
     const total = S.result ? Object.values(S.result.counts).reduce((x, y) => x + y, 0) : 0;
-    box.innerHTML = "<h3>" + (S.def.sandbox ? "Measured" : "Goal vs. measured") + " <span>" + (S.result ? total.toLocaleString() + " shots" : "not run yet") + "</span></h3>";
+    box.innerHTML = "<h3>" + (S.def.sandbox ? "Measured" : "Goal vs. measured") + " <span>" + (S.result ? total.toLocaleString() + " shots" : "press RUN to test") + "</span></h3>";
     const list = el("div", "res");
     labels().forEach((k) => {
       const c = S.result ? S.result.counts[k] || 0 : 0;
@@ -651,7 +651,7 @@
       wire.append(meter);
       box.append(wire);
     }
-    if (n() === 2) box.append(el("p", "circuit-note", "Results read q1 q0: the right digit is q0."));
+    if (n() === 2) box.append(el("p", "circuit-note", "Results are written q1 q0, so the right-hand digit is q0."));
     /* Newton works the Circuit Bar: awake while measuring, asleep once it's done. */
     const imgs = (global.GameAssets && global.GameAssets.images) || {};
     const pic = S.running || !S.result ? imgs.newton_awake : imgs.newton_asleep;
@@ -1086,7 +1086,7 @@
       case "answer":
         if (S.quiz !== null) return;
         S.quiz = Number(data.i);
-        sound(S.quiz === d.answer ? "win" : "bump");
+        sound(S.quiz === d.answer ? "win" : "wrong");
         if (S.opts.onAnswer) S.opts.onAnswer(S.kind, S.quiz === d.answer);
         break;
       case "reward":

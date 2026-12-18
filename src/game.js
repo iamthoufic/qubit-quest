@@ -52,6 +52,9 @@
       largeText: false,
       reducedMotion: false,
       seenHowTo: false,
+      soundtrack: 0,
+      musicVol: 1,
+      sfxVol: 1,
     };
   }
   let state = defaults();
@@ -94,23 +97,32 @@
   const badgeCount = () => state.completed.slice(0, 5).filter(Boolean).length;
   const unlockedGates = () => ["X", "H", "CNOT", "Z", "MARK"].filter((g, i) => state.completed[i]).flatMap((g) => (g === "MARK" ? ["MARK", "MIRROR"] : [g]));
 
-  /* ================= Audio ================= */
-  const audio = {};
-  let actx = null;
+  /* ================= Audio =================
+   * Music and effects are synthesised by src/audio.js. The original MP3 soundtrack
+   * is still available from Options; it loads only if someone picks it. */
+  const GA = window.GameAudio;
+  const MUSIC_VOL = [0.45, 0.8, 1.1],
+    SFX_VOL = [0.45, 0.9, 1.2];
+  const ORIGINAL = { town: "town", home: "town", bay: "town", grove: "town", peaks: "town", lab: "lab", tower: "lab" };
+  const originals = {};
   function initAudio() {
-    const src = (window.GameAssets && window.GameAssets.audio) || {};
-    for (const k of ["town", "lab", "badge"]) {
-      if (!src[k]) continue;
-      const a = new Audio(src[k]);
-      a.loop = k !== "badge";
-      a.volume = k === "badge" ? 0.5 : 0.32;
-      audio[k] = a;
-    }
+    GA.setVolume("music", MUSIC_VOL[state.musicVol]);
+    GA.setVolume("sfx", SFX_VOL[state.sfxVol]);
   }
-  let musicTrack = null,
-    playing = null;
-  const BASE_VOL = 0.32;
-  /* Smooth volume ramps so tracks crossfade instead of cutting. */
+  function originalTrack(k) {
+    if (!originals[k]) {
+      const src = ((window.GameAssets && window.GameAssets.audio) || {})[k];
+      if (!src) return null;
+      const a = new Audio();
+      a.preload = "auto";
+      a.src = src;
+      a.loop = true;
+      a.volume = 0;
+      originals[k] = a;
+    }
+    return originals[k];
+  }
+  /* Smooth volume ramps so the original tracks crossfade instead of cutting. */
   function fadeVol(a, to, ms, done) {
     clearInterval(a._fade);
     const from = a.volume,
@@ -124,153 +136,37 @@
       }
     }, 30);
   }
-  function startTrack(k) {
-    if (k === "peaks") return Synth.start();
-    const a = audio[k];
-    if (!a) return;
-    if (a.paused) a.volume = 0;
-    a.play().catch(() => {});
-    fadeVol(a, BASE_VOL, 700);
+  let musicTrack = null,
+    playing = null;
+  function startKey(key) {
+    if (!key) return;
+    if (key.startsWith("orig:")) {
+      const a = originalTrack(key.slice(5));
+      if (!a) return;
+      a.play().catch(() => {});
+      fadeVol(a, Math.min(1, 0.3 * MUSIC_VOL[state.musicVol]), 700);
+    } else GA.play(key);
   }
-  function stopTrack(k) {
-    if (k === "peaks") return Synth.stop();
-    const a = audio[k];
-    if (a) fadeVol(a, 0, 450, () => a.pause());
+  function stopKey(key) {
+    if (!key) return;
+    if (key.startsWith("orig:")) {
+      const a = originals[key.slice(5)];
+      if (a) fadeVol(a, 0, 450, () => a.pause());
+    } else GA.stop();
   }
   function music(track) {
     if (track !== undefined) musicTrack = track;
     const want = state.music && started && !document.hidden ? musicTrack : null;
-    if (want !== playing) {
-      if (playing) stopTrack(playing);
-      if (want) startTrack(want);
-      playing = want;
-    } else if (want && want !== "peaks" && audio[want] && audio[want].paused) startTrack(want);
+    const key = want && (state.soundtrack === 1 ? "orig:" + ORIGINAL[want] : want);
+    if (key !== playing) {
+      stopKey(playing);
+      startKey(key);
+      playing = key;
+    } else if (key && key.startsWith("orig:") && originals[key.slice(5)] && originals[key.slice(5)].paused) startKey(key);
     updateSoundButton();
   }
-  /* A small look-ahead sequencer: the Coherence Peaks theme is composed here, not sampled.
-   * D minor, i–VI–III–VII, a music-box lead over a soft pulse bass, with a snowy echo. */
-  const Synth = (() => {
-    const BPM = 84,
-      EIGHTH = 60 / BPM / 2;
-    const _ = null;
-    const lead = [69, _, 74, _, 77, 76, 74, _, 77, _, 74, _, 70, _, 69, _, 72, _, 77, _, 81, 79, 77, _, 76, _, 79, _, 76, 74, 72, _,
-      74, 77, 81, _, 79, 77, 76, _, 74, _, 77, _, 74, _, 70, _, 69, 72, 77, _, 76, _, 72, _, 76, _, 67, _, 69, _, _, _];
-    const roots = [38, 34, 41, 36];
-    const chords = [[62, 65, 69], [58, 62, 65], [65, 69, 72], [60, 64, 67]];
-    let ctx = null,
-      out = null,
-      timer = null,
-      step = 0,
-      next = 0;
-    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-    function voice(type, f, t, dur, vol, dest) {
-      const o = ctx.createOscillator(),
-        g = ctx.createGain();
-      o.type = type;
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(dest);
-      o.start(t);
-      o.stop(t + dur + 0.05);
-    }
-    function schedule() {
-      while (next < ctx.currentTime + 0.25) {
-        const i = step % lead.length,
-          bar = Math.floor(i / 8) % 4;
-        if (lead[i] !== null) {
-          voice("triangle", hz(lead[i]), next, EIGHTH * 2.2, 0.16, out);
-          voice("sine", hz(lead[i] + 12), next, EIGHTH * 1.4, 0.04, out);
-        }
-        if (i % 8 === 0) {
-          for (const n of chords[bar]) voice("sine", hz(n), next, EIGHTH * 7.5, 0.035, out);
-        }
-        if (i % 4 === 0) voice("square", hz(roots[bar] + (i % 8 === 4 ? 7 : 0)), next, EIGHTH * 1.6, 0.03, out);
-        if (i % 2 === 1 && Math.random() < 0.25) voice("sine", hz(chords[bar][Math.floor(Math.random() * 3)] + 24), next, 0.25, 0.015, out);
-        next += EIGHTH;
-        step++;
-      }
-    }
-    return {
-      start() {
-        try {
-          ctx = actx ||= new (window.AudioContext || window.webkitAudioContext)();
-          if (ctx.state === "suspended") ctx.resume();
-          if (timer) return;
-          out = ctx.createGain();
-          out.gain.setValueAtTime(0.0001, ctx.currentTime);
-          out.gain.exponentialRampToValueAtTime(0.9, ctx.currentTime + 0.8);
-          const echo = ctx.createDelay(),
-            fb = ctx.createGain(),
-            wet = ctx.createGain();
-          echo.delayTime.value = EIGHTH * 3;
-          fb.gain.value = 0.32;
-          wet.gain.value = 0.3;
-          out.connect(ctx.destination);
-          out.connect(echo).connect(fb).connect(echo);
-          echo.connect(wet).connect(ctx.destination);
-          step = 0;
-          next = ctx.currentTime + 0.1;
-          schedule();
-          timer = setInterval(schedule, 90);
-        } catch {}
-      },
-      stop() {
-        if (!timer) return;
-        clearInterval(timer);
-        timer = null;
-        const g = out;
-        try {
-          g.gain.cancelScheduledValues(ctx.currentTime);
-          g.gain.setValueAtTime(g.gain.value, ctx.currentTime);
-          g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
-          setTimeout(() => g.disconnect(), 1500);
-        } catch {}
-      },
-    };
-  })();
-  /* Tiny square-wave chiptune effects. */
   function sfx(kind) {
-    if (!state.sound) return;
-    if (kind === "badge" && audio.badge) {
-      audio.badge.currentTime = 0;
-      audio.badge.play().catch(() => {});
-      return;
-    }
-    try {
-      actx ||= new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === "suspended") actx.resume();
-      const notes = {
-        select: [[880, 0.04]],
-        text: [[1320, 0.012]],
-        bump: [[110, 0.08]],
-        door: [[330, 0.05], [440, 0.05], [660, 0.07]],
-        gate: [[660, 0.04], [990, 0.05]],
-        run: [[440, 0.05], [554, 0.05], [659, 0.05], [880, 0.08]],
-        shot: [[1046, 0.05], [784, 0.06]],
-        win: [[523, 0.07], [659, 0.07], [784, 0.07], [1046, 0.14]],
-        collapse: [[1200, 0.03], [1600, 0.05]],
-        collect: [[784, 0.05], [988, 0.05], [1318, 0.1]],
-        lamp: [[392, 0.06], [784, 0.12]],
-        menu: [[660, 0.03], [880, 0.04]],
-        notice: [[988, 0.03], [1480, 0.05]],
-        fanfare: [[523, 0.08], [659, 0.08], [784, 0.08], [1046, 0.1], [784, 0.06], [1046, 0.22]],
-      }[kind] || [[600, 0.04]];
-      let t = actx.currentTime;
-      for (const [f, d] of notes) {
-        const o = actx.createOscillator(),
-          g = actx.createGain();
-        o.type = kind === "text" ? "triangle" : "square";
-        o.frequency.value = f;
-        g.gain.setValueAtTime(kind === "text" ? 0.02 : 0.045, t);
-        g.gain.exponentialRampToValueAtTime(0.0008, t + d);
-        o.connect(g).connect(actx.destination);
-        o.start(t);
-        o.stop(t + d + 0.01);
-        t += d * 0.85;
-      }
-    } catch {}
+    if (state.sound) GA.sfx(kind);
   }
   function updateSoundButton() {
     const b = $("sound-btn");
@@ -518,8 +414,8 @@
     showLocation();
   }
   function trackFor() {
-    if (scene.kind === "room") return ["home", "cafe", "retreat", "lodge"].includes(scene.map.id) ? (scene.town === 3 ? "peaks" : "town") : "lab";
-    return scene.town === 3 ? "peaks" : "town";
+    if (scene.kind === "room") return ["home", "cafe", "retreat", "lodge"].includes(scene.map.id) ? "home" : scene.map.id === "eve" ? "tower" : "lab";
+    return ["town", "bay", "grove", "peaks"][scene.town] || "town";
   }
   function enterBuilding(b) {
     sfx("door");
@@ -1162,7 +1058,7 @@
     const box = $("lab");
     box.hidden = false;
     document.body.classList.add("in-lab");
-    music("lab");
+    music(kind === 5 ? "tower" : "lab");
     const first = typeof kind === "number" && kind >= 0 ? state.answers[kind] : null;
     Labs.open(kind, {
       container: box,
@@ -1400,16 +1296,16 @@
     if (!state.intro) return { title: "Meet the Professor", text: "Visit Schrödinger’s Lab, north of your cottage.", map: 0, building: "professor", npc: "professor" };
     const i = state.completed.indexOf(false);
     if (i < 0) return { title: "Free play", text: "Collect every quantum fact and try the Playground.", map: null };
-    const titles = ["Visit Planck’s Bit Lab", "Visit Heisenberg’s Wave Lab", "Go to Einstein’s Link Lab", "Visit Feynman’s Phase Institute", "Find Grover’s Observatory", "Infiltrate the Secret Tower", "Climb to Coherence Peaks", "Visit Bennett’s Dense Code Lab"];
+    const titles = ["Visit Planck’s Bit Lab", "Visit Heisenberg’s Wave Lab", "Go to Einstein’s Link Lab", "Visit Feynman’s Phase Institute", "Find Grover’s Observatory", "Get into the Secret Tower", "Visit Landauer’s Reverse Lab", "Visit Bennett’s Dense Code Lab"];
     const texts = [
-      "Learn what measuring a qubit really means.",
-      "Discover superposition with the H gate.",
-      "Head east to Entanglement Bay. Link two qubits.",
-      "Make waves cancel with a single twist.",
-      "Head east to Amplitude Grove. Find the hidden prize.",
-      "Show five badges to the guard. Catch Eve listening.",
-      "Bonus chapter: find Landauer’s Reverse Lab, east of Amplitude Grove. Learn to undo a circuit.",
-      "Send two bits with a single qubit.",
+      "North-east of the plaza. Learn what measuring a qubit does.",
+      "South-east of the plaza. Put a qubit in a 50/50 blend.",
+      "Take the east road to Entanglement Bay. Link two qubits.",
+      "North-east in Entanglement Bay. Make waves cancel out.",
+      "Take the east road to Amplitude Grove. Find a hidden prize fast.",
+      "Show your five badges to the guard, then prove Eve is listening.",
+      "Bonus: in Coherence Peaks, east of Amplitude Grove. Learn to undo a circuit.",
+      "North-east in Coherence Peaks. Send two bits with one qubit.",
     ];
     const h = LAB_HOME[i];
     return { title: titles[i], text: texts[i], map: h.map, building: h.building, npc: h.mentor };
@@ -1444,25 +1340,31 @@
       ...list.map(([b, icon, k]) => {
         const c = document.createElement("canvas");
         c.width = c.height = 16;
-        c.className = "px" + (k > 5 ? " bonus" : "") + (state.completed[k] ? " got" : "");
+        c.className = "px" + (k > 5 ? " bonus" : "") + (k === 6 ? " first" : "") + (state.completed[k] ? " got" : "");
         c.getContext("2d").drawImage(Art.badgeIcon(icon, state.completed[k]), 0, 0);
         c.title = b + " Badge" + (k > 5 ? " (bonus)" : "") + (state.completed[k] ? "" : " (not yet earned)");
         return c;
       }),
     );
     const bonus = (state.completed[6] ? 1 : 0) + (state.completed[7] ? 1 : 0);
-    $("badge-n").textContent = badgeCount() + "/5" + (state.completed[5] ? " +" + bonus : "");
+    $("badge-n").textContent = badgeCount() + "/5" + (state.completed[5] ? "  ★" + bonus + "/2" : "");
+    $("badge-n").title = state.completed[5] ? "Main badges " + badgeCount() + " of 5 · bonus badges " + bonus + " of 2" : "Badges " + badgeCount() + " of 5";
   }
   function updateArrow() {
     const p = questPoint();
     const a = $("quest-arrow");
     if (!p) {
       a.style.visibility = "hidden";
+      a.parentElement.classList.remove("here");
       return;
     }
     const dx = p.x * T + 8 - (player.px + 8),
       dy = p.y * T + 8 - (player.py + 8);
-    a.style.visibility = Math.hypot(dx, dy) < 20 ? "hidden" : "visible";
+    /* Standing at the target: swap the arrow for a "you're here" marker instead of an empty circle. */
+    const here = Math.hypot(dx, dy) < 20;
+    a.style.visibility = "visible";
+    a.parentElement.classList.toggle("here", here);
+    if (here) return;
     /* Snap to 8 directions; only quarter-turns are applied so the pixels stay crisp. */
     const k = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
     a.dataset.diag = k % 2 ? "1" : "";
@@ -1856,7 +1758,7 @@
     return [
       [
         "Goal",
-        '<div class="ht-cols"><div><h4>Your quest</h4><p>Team Eve is eavesdropping on the whole town. Learn how qubits really behave, earn <b>five badges</b> from five physicists, then expose Eve in the <b>Secret Tower</b>.</p><h4>The loop</h4><ol class="loop"><li><b>Explore</b> Walk, talk, find quanta.</li><li><b>Learn</b> A mentor shows the idea.</li><li><b>Experiment</b> Build a circuit, press RUN.</li><li><b>Check</b> One quick question.</li><li><b>Badge</b> Unlock a gate and the next road.</li></ol></div><div><h4>No maths needed</h4><p>Everything is visual: an arrow for the qubit, bars for the results. Wrong answers are fine; hints are free; nothing is timed.</p><h4>Follow the arrow</h4><p>The <b>quest box</b> (top-left) always says where to go next. Its little arrow points the way.</p><h4>Saving</h4><p>Progress saves automatically when you change area or finish a lab.</p></div></div>',
+        '<div class="ht-cols"><div><h4>Your quest</h4><p>Team Eve is secretly listening to every message in town. Learn how qubits really behave, earn <b>five badges</b> from five physicists, then catch Eve in the <b>Secret Tower</b>.</p><p>After that, a <b>bonus chapter</b> opens in the snowy <b>Coherence Peaks</b>, with two more labs.</p><h4>The loop</h4><ol class="loop"><li><b>Explore</b> Walk around, talk to people, collect glowing orbs.</li><li><b>Learn</b> A scientist shows you one idea.</li><li><b>Experiment</b> Add gates to the circuit, then press RUN.</li><li><b>Check</b> Answer one quick question.</li><li><b>Badge</b> Earn a new gate and open the next road.</li></ol></div><div><h4>No maths needed</h4><p>Everything is shown with pictures: an arrow for the qubit and bars for the results. Mistakes are fine, hints are free, and nothing is timed.</p><h4>Follow the arrow</h4><p>The <b>quest box</b> in the top-left corner always says where to go next, and its arrow points the way. A yellow <b>!</b> floats over the building you need.</p><h4>Saving</h4><p>Your game saves by itself whenever you enter a building, change town or finish a lab.</p></div></div>',
       ],
       [
         "Controls",
@@ -1866,15 +1768,15 @@
       ],
       [
         "The lab",
-        '<div class="ht-lab"><div class="mock"><div class="m-viz"><b>Qubit view</b><canvas class="mini-bloch px" data-a="1.5708"></canvas><span>What the qubit is <i>now</i></span></div><div class="m-res"><b>Goal vs. measured</b><span class="m-bar"><i style="width:50%"></i><em></em></span><span class="m-bar"><i style="width:50%"></i><em></em></span><span>Dashed = goal</span></div><div class="m-circ"><b>Circuit</b> q0 ─[H]─────◔</div><div class="m-moves"><b>Moves</b><span>X</span><span>H</span><span class="run">▶ RUN</span></div></div><ol class="ht-steps"><li><b>Read the goal</b> in the mentor’s box.</li><li><b>Tap a gate</b> (a “move”) to add it to the wire. Tap a placed gate to remove it.</li><li><b>Watch the arrow</b>: it updates instantly, before you measure.</li><li><b>RUN</b> measures 1,024 fresh qubits. <b>1 SHOT</b> measures just one.</li><li>Match the dashed goal marks to win. Stuck? <b>Hint</b>.</li><li>Two-qubit labs: pick a <b>wire</b> (q0 / q1) before adding H or X.</li></ol></div>',
+        '<div class="ht-lab"><div class="mock"><div class="m-viz"><b>Qubit view</b><canvas class="mini-bloch px" data-a="1.5708"></canvas><span>What the qubit is <i>now</i></span></div><div class="m-res"><b>Goal vs. measured</b><span class="m-bar"><i style="width:50%"></i><em></em></span><span class="m-bar"><i style="width:50%"></i><em></em></span><span>Dashed = goal</span></div><div class="m-circ"><b>Circuit</b> q0 ─[H]─────◔</div><div class="m-moves"><b>Moves</b><span>X</span><span>H</span><span class="run">▶ RUN</span></div></div><ol class="ht-steps"><li><b>Read the goal</b> in the scientist’s speech box.</li><li><b>Tap a gate</b> to add it to the wire. Tap a gate on the wire to remove it.</li><li><b>Watch the arrow.</b> It changes as soon as you add a gate, before you measure anything.</li><li><b>RUN</b> tests 1,024 fresh qubits at once. <b>1 SHOT</b> tests just one.</li><li>Make the bars reach the <b>dashed goal lines</b> to win. Stuck? Press <b>Hint</b>.</li><li>With two qubits, choose a <b>wire</b> (q0 or q1) first, then add H or X to it.</li></ol></div>',
       ],
       [
         "Reading qubits",
-        '<div class="ht-cols"><div><h4>The arrow (Bloch view)</h4><div class="blochs"><figure><canvas class="mini-bloch px" data-a="0"></canvas><figcaption><b>Up = |0⟩</b><br>always reads 0</figcaption></figure><figure><canvas class="mini-bloch px" data-a="3.1416"></canvas><figcaption><b>Down = |1⟩</b><br>always reads 1</figcaption></figure><figure><canvas class="mini-bloch px" data-a="1.5708"></canvas><figcaption><b>Sideways = blend</b><br>50% 0, 50% 1</figcaption></figure></div><p>Right (+) and left (−) both read 50/50. The difference is <b>phase</b>, which only shows up after more gates.</p></div><div><h4>Amplitude bars</h4><p>Each bar is one possible answer. <b>Bar height² = probability.</b> A bar half-way up is about 50%.</p><p>A bar <b class="neg">below the line</b> has a negative sign (phase). Measuring alone can’t see it, but interference can.</p><h4>Results chart</h4><p>After RUN, solid bars show how often each answer came up out of 1,024 shots. Small wobbles are real randomness, not errors.</p></div></div>',
+        '<div class="ht-cols"><div><h4>The arrow (Bloch view)</h4><div class="blochs"><figure><canvas class="mini-bloch px" data-a="0"></canvas><figcaption><b>Up = |0⟩</b><br>always reads 0</figcaption></figure><figure><canvas class="mini-bloch px" data-a="3.1416"></canvas><figcaption><b>Down = |1⟩</b><br>always reads 1</figcaption></figure><figure><canvas class="mini-bloch px" data-a="1.5708"></canvas><figcaption><b>Sideways = blend</b><br>50% 0, 50% 1</figcaption></figure></div><p>Pointing right (+) or left (−) both give 50/50. The difference between them is called <b>phase</b>, and it only matters once you add more gates.</p></div><div><h4>Amplitude bars</h4><p>Each bar is one possible answer. The taller the bar, the more likely that answer. (Exactly: height squared = chance, so a bar about 70% of the way up means 50%.)</p><p>A bar <b class="neg">below the line</b> has a minus sign, its phase. Measuring can’t see the sign, but interference can.</p><h4>Results chart</h4><p>After RUN, the solid bars show how often each answer came up in 1,024 tries. If the numbers wobble a little, that’s real randomness, not a mistake.</p></div></div>',
       ],
       [
         "Quantum world",
-        '<div class="ht-cols"><div><h4>Things to find outside</h4><ul class="finds"><li><i class="f-fly"></i><b>Superposition fireflies</b> shimmer blue↔orange. Walk close and they <b>collapse</b> to one colour: that’s measurement.</li><li><i class="f-lamp"></i><b>Twin lamps & lighthouses</b> always light the same random colour: a picture of entanglement.</li><li><i class="f-pond"></i><b>Ripple ponds</b> show bright and still stripes where waves add and cancel: interference.</li></ul></div><div><ul class="finds"><li><i class="f-orb"></i><b>Quanta</b> are glowing orbs. Step on one for a new fact in your Dex. There are nine.</li><li><i class="f-statue"></i><b>The Bloch Fountain</b> in Hilbert Hollow opens the Gate Guide.</li><li><i class="f-npc"></i><b>Everyone</b> has a quantum tip. Dirac, Bell, Bloch and Shor live around town!</li></ul><p class="sub">Newton is a classical cat: no animals are part of any experiment.</p></div></div>',
+        '<div class="ht-cols"><div><h4>Things to find outside</h4><ul class="finds"><li><i class="f-fly"></i><span><b>Fireflies</b> flicker between blue and orange. Walk up to one and it settles on a single colour. That’s what measuring a qubit does.</span></li><li><i class="f-lamp"></i><span><b>Twin lamps and lighthouses</b> always light up the same colour, but which colour is random. That’s like entanglement.</span></li><li><i class="f-pond"></i><span><b>Ripple ponds</b> show bright stripes where waves add up and flat stripes where they cancel. That’s interference.</span></li></ul></div><div><h4>Things to collect &amp; try</h4><ul class="finds"><li><i class="f-orb"></i><span><b>Quanta</b> are glowing purple orbs. Step on one to add a new fact to your Dex. There are twelve to find.</span></li><li><i class="f-statue"></i><span><b>The Bloch Fountain</b> in Hilbert Hollow opens the Gate Guide.</span></li><li><i class="f-npc"></i><span><b>Everyone</b> has a quantum tip. Look out for Dirac, Bell, Bloch, Shor, and Alice and Bob in the mountains.</span></li></ul><p class="sub">Newton is an ordinary (classical) cat. No animals are used in any experiment.</p></div></div>',
       ],
       [
         "Gates",
@@ -1885,7 +1787,7 @@
               return '<div class="htg" style="--g:' + i.color + '"><span class="sym">' + i.sym + "</span><div><b>" + i.move + "</b><p>" + i.short + "</p></div></div>";
             })
             .join("") +
-          '</div><p class="sub">Open the full <b>Gate Guide</b> from the menu to try each gate on a live qubit.</p>',
+          '</div><p class="sub">Open the <b>Gate Guide</b> from the menu to try each gate on a live qubit.</p>',
       ],
     ];
   }
@@ -1924,7 +1826,10 @@
       };
       const seg = (key, values) => values.map((v, i) => '<button type=button data-k="' + key + '" data-v="' + i + '" class="chip' + ((typeof state[key] === "boolean" ? Number(state[key]) : state[key]) === i ? " on" : "") + '">' + v + "</button>").join("");
       row("Music", seg("music", ["Off", "On"]));
+      row("Music volume", seg("musicVol", ["Quiet", "Medium", "Loud"]));
+      row("Soundtrack", seg("soundtrack", ["New score", "Original MP3s"]));
       row("Sound effects", seg("sound", ["Off", "On"]));
+      row("Effects volume", seg("sfxVol", ["Quiet", "Medium", "Loud"]));
       row("Text speed", seg("textSpeed", ["Slow", "Normal", "Fast", "Instant"]));
       row("Large text", seg("largeText", ["Off", "On"]));
       row("Reduce motion", seg("reducedMotion", ["Off", "On"]));
@@ -1990,6 +1895,12 @@
   function applySettings() {
     document.body.classList.toggle("large-text", state.largeText);
     document.body.classList.toggle("reduce-motion", state.reducedMotion);
+    initAudio();
+    const key = playing;
+    if (key && !key.startsWith("orig:") === (state.soundtrack === 1)) {
+      stopKey(key);
+      playing = null;
+    } else if (key && key.startsWith("orig:") && originals[key.slice(5)]) originals[key.slice(5)].volume = Math.min(1, 0.3 * MUSIC_VOL[state.musicVol]);
     music();
   }
   function openCredits() {
@@ -2152,7 +2063,7 @@
     }
   }
   function celebrate() {
-    sfx("fanfare");
+    sfx("collect");
     burst(player.px + 8, player.py - 4, ["#f7d23f", "#f07a3a", "#38a3e6", "#9b6be0", "#5ad88a", "#ffffff"], 60, 1.4);
   }
   /* Called when someone finishes a step: snow keeps footprints, roads and sand kick up dust. */
@@ -2559,10 +2470,14 @@
     const stage = $("stage");
     const w = stage.clientWidth,
       hgt = stage.clientHeight;
-    const scale = Math.max(2, Math.round(Math.min(w / 300, hgt / 190)));
+    /* Each game pixel must cover a whole number of *device* pixels, or a 125%/150%
+     * Windows display scale smears the pixel art. */
+    const dpr = window.devicePixelRatio || 1;
+    const dev = Math.max(2, Math.round(Math.min((w * dpr) / 300, (hgt * dpr) / 190)));
+    const scale = dev / dpr;
     view.scale = scale;
-    view.w = Math.ceil(w / scale);
-    view.h = Math.ceil(hgt / scale);
+    view.w = Math.ceil((w * dpr) / dev);
+    view.h = Math.ceil((hgt * dpr) / dev);
     canvas.width = view.w;
     canvas.height = view.h;
     canvas.style.width = view.w * scale + "px";
@@ -2571,6 +2486,11 @@
     document.documentElement.style.setProperty("--px", scale + "px");
   }
   window.addEventListener("resize", resize);
+  /* Re-fit when the page is dragged to a screen with a different pixel density. */
+  (function watchDpr() {
+    const mq = matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)");
+    mq.addEventListener("change", () => (resize(), watchDpr()), { once: true });
+  })();
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", () => music());
 

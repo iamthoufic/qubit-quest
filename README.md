@@ -82,7 +82,8 @@ The world teaches too:
 - **Ripple ponds** show bright and still stripes where two waves add and cancel.
 - **Twelve quanta** hidden around the map unlock Quantum Dex fact cards.
 - **Living towns:** drifting cloud shadows, falling petals, sea glints, glowing spores and snowfall; footprints in snow and sand; townsfolk breathe, turn to look at you and react with a "!" when you walk up; confetti and a fanfare for every badge.
-- **Music** crossfades between areas. Coherence Peaks has its own theme, composed in code and played by a small Web Audio sequencer.
+- **An original score**, composed in code and played live by a small Web Audio synthesiser: a theme for each town, the labs, Eve’s tower and the cosy interiors, with crossfades between areas. The supplied MP3 soundtrack is still available under Options → Soundtrack.
+- **Synthesised sound effects** for every action, with separate music and effects volume settings.
 - **Townsfolk** including Bloch, Dirac, Bell, Shor and Mr. Bertlmann (and his famous socks) each explain one concept.
 
 The menu adds a **Quantum Dex**, a **Gate Guide**, a free two-qubit **Playground**, a **How to Play** manual, a **Town Map** with fast travel, and accessibility **Options** (text speed, large text, reduced motion, save export).
@@ -114,7 +115,7 @@ See [docs/QUANTUM-ACCURACY.md](docs/QUANTUM-ACCURACY.md) for every claim and its
 npm test
 ```
 
-28 tests check the simulator against textbook results, confirm each lab's intended solution reaches its goal (and decoy circuits don't), run Grover for all four hidden chests, decode all four superdense-coding messages, verify every door, character and collectable is reachable on foot, and confirm the build is fully self-contained. The backend has its own Qiskit tests (`backend/test_backend.py`).
+30 tests check the simulator against textbook results, confirm each lab's intended solution reaches its goal (and decoy circuits don't), run Grover for all four hidden chests, decode all four superdense-coding messages, verify every door, character and collectable is reachable on foot, and confirm the download build is fully self-contained and the web build stays small. The backend has its own Qiskit tests (`backend/test_backend.py`).
 
 ## Deploy
 
@@ -124,13 +125,14 @@ The repository is ready for **Vercel**: import it, keep the framework preset as 
 
 ```text
 index.html             Playable game (single self-contained file)
-dist/index.html        Same file, served by Vercel
+dist/                  Web build served by Vercel (small page; optional MP3s as cached files)
 src/
   shell.html           Page structure
   style.css            World UI, menus, dialogue, touch controls, responsive layout
   labs.css             Laboratory screen
   art.js               Pixel art drawn in code: tiles, buildings, characters, lab equipment
   world.js             Towns, interiors, characters, signs, quantum objects, facts
+  audio.js             Synthesised sound effects and the composed score
   game.js              Engine: movement, camera, dialogue, story, HUD, menus, saves, audio
   labs.js              Labs, Playground and the qubit visualiser
   quantum.js           State-vector simulator and BB84 model
